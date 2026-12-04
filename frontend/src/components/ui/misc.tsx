@@ -47,7 +47,7 @@ export function Progress({ value, className, barClassName }: { value: number; cl
 export const Tabs = TabsPrimitive.Root
 
 export function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
-  return <TabsPrimitive.List className={cn('bg-muted text-muted-foreground tabs-scroll inline-flex h-9 w-fit items-center justify-start rounded-lg p-[3px]', className)} {...props} />
+  return <TabsPrimitive.List className={cn('bg-muted text-muted-foreground tabs-scroll inline-flex h-9 w-fit pointer-coarse:h-11 items-center justify-start rounded-lg p-[3px]', className)} {...props} />
 }
 
 export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {

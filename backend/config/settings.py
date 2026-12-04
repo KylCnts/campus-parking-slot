@@ -92,11 +92,21 @@ DATABASES = {
         "PASSWORD": env_required("DB_PASSWORD"),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "5432"),
-        "OPTIONS": {"connect_timeout": 10, "pool": {"min_size": 2, "max_size": 12, "timeout": 20}},
+        "OPTIONS": {
+            "connect_timeout": 10,
+            # "prefer" works for local PostgreSQL; set DB_SSLMODE=require for Supabase.
+            "sslmode": os.getenv("DB_SSLMODE", "prefer"),
+            "pool": {
+                "min_size": int(os.getenv("DB_POOL_MIN", "2")),
+                "max_size": int(os.getenv("DB_POOL_MAX", "12")),
+                "timeout": 20,
+            },
+        },
         # Test each pooled connection before use, so a PostgreSQL restart never surfaces as an error.
         "CONN_HEALTH_CHECKS": True,
     }
 }
+
 
 # ---------------------------------------------------------------------------
 # Channels — Redis for WebSocket messaging (in-memory fallback for dev only)
@@ -178,9 +188,21 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+# Brevo's HTTPS API is preferred: it works on hosts that block SMTP ports (such as Render's free tier).
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND") or (
-    "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
+    "config.brevo.BrevoEmailBackend"
+    if BREVO_API_KEY
+    else "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend"
 )
+# Web Push (phone notifications). Generate the pair once with: python manage.py generate_vapid_keys
+# Leave empty to turn phone notifications off.
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "").strip() or "mailto:no-reply@campus.local"
+# Secret for /api/cron/run/, called by an outside scheduler so reminders go out even while the server sleeps.
+# Leave empty to turn the endpoint off.
+CRON_SECRET = os.getenv("CRON_SECRET", "").strip()
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "").replace(" ", "")  # app passwords are often shown with spaces

@@ -96,6 +96,13 @@ export default function SettingsPage() {
                 <Input type="number" min={0} max={240} value={f.session_grace_minutes} onChange={set('session_grace_minutes')} />
               </Field>
             </div>
+            <Field
+              label="Event-day reminder time"
+              error={errors.event_reminder_time}
+              hint="On the day of an event, student assistants and faculty are reminded by email and in-app at this time."
+            >
+              <Input type="time" required value={f.event_reminder_time.slice(0, 5)} onChange={set('event_reminder_time')} />
+            </Field>
             <div className="flex items-start gap-3">
               <Switch id="cross" checked={f.allow_cross_category_parking} onCheckedChange={(v) => setF({ ...f, allow_cross_category_parking: v })} />
               <div>

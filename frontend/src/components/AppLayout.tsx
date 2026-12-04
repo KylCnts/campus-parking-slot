@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3,
@@ -12,6 +12,7 @@ import {
   FileWarning,
   KeyRound,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Mail,
   Map,
@@ -38,8 +39,10 @@ import {
 import { useAuth } from '@/context/AuthContext'
 import { useRealtime } from '@/context/RealtimeContext'
 import { api } from '@/lib/api'
+import { setThemeColor } from '@/lib/pwa'
 import type { Role } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { useInstallApp } from '@/lib/useInstallApp'
 import { LiveIndicator } from './shared'
 
 type NavItem = { to: string; label: string; icon: LucideIcon }
@@ -108,6 +111,7 @@ function useTheme() {
   })
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
+    setThemeColor(dark)
     try {
       localStorage.setItem('cp_theme', dark ? 'dark' : 'light')
     } catch {
@@ -167,6 +171,7 @@ export default function AppLayout() {
   const { unread, setUnread } = useRealtime()
   const [open, setOpen] = useState(false)
   const [dark, setDark] = useTheme()
+  const installApp = useInstallApp()
   const nav = useNavigate()
   const loc = useLocation()
 
@@ -207,10 +212,10 @@ export default function AppLayout() {
       {open && (
         <div className="no-print fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Main menu">
           <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
-          <div id="mobile-menu" className="absolute inset-y-0 left-0 w-72 max-w-[85vw] shadow-xl">
+          <div id="mobile-menu" className="bg-sidebar absolute inset-y-0 left-0 w-72 max-w-[85vw] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] shadow-xl">
             <Sidebar role={user.role} onNavigate={() => setOpen(false)} />
             <button
-              className="absolute top-4 right-2 flex size-9 cursor-pointer items-center justify-center rounded-md text-white/70 hover:text-white focus-visible:ring-[3px] focus-visible:ring-white/40 focus-visible:outline-none"
+              className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-2 flex size-9 cursor-pointer items-center justify-center rounded-md text-white/70 hover:text-white focus-visible:ring-[3px] focus-visible:ring-white/40 focus-visible:outline-none"
               onClick={() => setOpen(false)}
               aria-label="Close menu"
               autoFocus
@@ -222,7 +227,7 @@ export default function AppLayout() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
-        <header className="no-print bg-background/85 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-3 backdrop-blur sm:gap-3 sm:px-6">
+        <header className="no-print bg-background/85 sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-2 border-b pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] backdrop-blur sm:gap-3 sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]">
           <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} aria-controls="mobile-menu">
             <Menu />
           </Button>
@@ -266,6 +271,11 @@ export default function AppLayout() {
                 <DropdownMenuItem onClick={() => nav('/notifications')}>
                   <Bell /> Notifications
                 </DropdownMenuItem>
+                {installApp.canInstall && (
+                  <DropdownMenuItem onClick={installApp.install}>
+                    <installApp.Icon /> Install app
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
@@ -280,9 +290,19 @@ export default function AppLayout() {
             </DropdownMenu>
           </div>
         </header>
-        <main className="print-area mx-auto w-full max-w-7xl min-w-0 flex-1 px-3 py-5 sm:px-6 sm:py-6">
-          <Outlet />
+        <main className="print-area mx-auto w-full max-w-7xl min-w-0 flex-1 px-[max(0.75rem,env(safe-area-inset-left))] pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-[max(1.5rem,env(safe-area-inset-left))] sm:pt-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          {/* Inside the layout, so the menu and header stay put while a page loads. */}
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-24" role="status" aria-label="Loading page">
+                <Loader2 className="text-primary size-7 animate-spin" />
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
         </main>
+        {installApp.dialog}
       </div>
     </div>
   )

@@ -126,7 +126,7 @@ export default function Reports() {
               {data.start === data.end ? fmtDate(data.start + 'T00:00') : `${fmtDate(data.start + 'T00:00')} – ${fmtDate(data.end + 'T00:00')}`} · Generated {fmtDateTime(data.generated_at)}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 2xl:grid-cols-5">
             <StatCard label="Entries" value={data.totals.entries} icon={LogIn} />
             <StatCard label="Exits" value={data.totals.exits} icon={LogOut} />
             <StatCard label="Unique vehicles" value={data.totals.unique_vehicles} icon={Car} tone="muted" />

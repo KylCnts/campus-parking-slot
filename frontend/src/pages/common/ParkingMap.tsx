@@ -53,7 +53,7 @@ function GateParkingMap() {
       <PageHeader
         title="Parking Map & Gate"
         description="Record vehicle entries and exits on the live map. Every change appears for everyone instantly."
-        actions={<LiveIndicator />}
+        actions={<span className="sm:hidden"><LiveIndicator /></span>}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -107,7 +107,7 @@ function MemberParkingMap() {
   useLiveRefresh(() => own.reload())
   return (
     <div className="space-y-6">
-      <PageHeader title="Parking Spaces" description="Live parking availability. The Admin / Security Guard records every vehicle entry and exit." actions={<LiveIndicator />} />
+      <PageHeader title="Parking Spaces" description="Live parking availability. The Admin / Security Guard records every vehicle entry and exit." actions={<span className="sm:hidden"><LiveIndicator /></span>} />
       <AvailabilityCard title={`${user?.role === 'FACULTY' ? 'Faculty' : 'Student assistant'} parking`} stats={own.data?.stats} />
       <Card>
         <CardContent className="px-3 sm:px-5">

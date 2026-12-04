@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
 import { CircleCheck, ParkingSquare, Radio, ShieldCheck } from 'lucide-react'
+import { useInstallApp } from '@/lib/useInstallApp'
+import { Button } from '@/components/ui/button'
 
 export default function AuthShell({ title, subtitle, children, wide }: { title: string; subtitle?: string; children: ReactNode; wide?: boolean }) {
+  const installApp = useInstallApp()
   return (
-    <div className="grid min-h-screen min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <div className="grid min-h-screen min-h-dvh pb-[env(safe-area-inset-bottom)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <div className="bg-sidebar relative hidden overflow-hidden p-10 text-white lg:flex lg:flex-col">
         <div className="flex items-center gap-2.5">
           <div className="bg-primary flex size-10 items-center justify-center rounded-lg">
@@ -49,6 +52,15 @@ export default function AuthShell({ title, subtitle, children, wide }: { title: 
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {subtitle && <p className="text-muted-foreground mt-1 text-sm">{subtitle}</p>}
           <div className="mt-6">{children}</div>
+          {installApp.canInstall && (
+            <div className="mt-8 border-t pt-5">
+              <Button type="button" variant="outline" className="w-full" onClick={installApp.install}>
+                <installApp.Icon /> Install the CampusPark app
+              </Button>
+              <p className="text-muted-foreground mt-2 text-center text-xs">Open parking availability from your home screen.</p>
+            </div>
+          )}
+          {installApp.dialog}
         </div>
       </div>
     </div>

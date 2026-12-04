@@ -71,7 +71,7 @@ npm run dev                      # http://localhost:5173 (proxies /api and /ws t
 >
 > Leaving `REDIS_URL=` empty uses the in-memory channel layer (single server process only). Use Redis for a real deployment.
 
-Password-reset emails are printed to the Django console by default. To send real email, set the `EMAIL_*` variables.
+All emails are printed to the Django console by default. To send real email, set `BREVO_API_KEY` and `DEFAULT_FROM_EMAIL` (see *Email delivery* below).
 
 ### Tests
 ```bash
@@ -92,9 +92,39 @@ cd backend && python manage.py test parking
 - Slot colors: **green** available, **red** occupied, **blue** reserved for an event.
 - Student assistants and faculty click a green box on the map, confirm, and set an estimated departure time to occupy it. Availability is re-checked on the server inside a locked database transaction.
 - All slots belong to faculty, except 3 student motorcycle slots (MC-01 to MC-03). Students may only bring motorcycles inside the campus.
-- Administrators manage events under **Event Parking**. Publishing emails all active users, and the selected slots turn blue on the event day. Changes and cancellations send a new notice. Every email is listed under **Email History**.
-- A background task in the Django server expires reservations and releases finished events every 20 seconds. `python manage.py process_parking_schedule` does the same for use with a scheduler.
-- **Real email delivery needs SMTP settings** in `backend/.env` (see `.env.example`). Test them with `python manage.py send_test_email you@example.com`. Without them, notices are only printed in the backend window and shown as "Console only".
+- Administrators manage events under **Event Parking**. Publishing notifies every approved student assistant and faculty member by email and in the notification bell, and the selected slots turn blue on the event day. Changes and cancellations send a new notice. On the event day a **reminder** goes out at the time set under **Settings → Event-day reminder time** (default 7:00 AM), once per event. If the server was asleep at that time, the reminder is sent as soon as it wakes, as long as the event has not ended. Every email is listed under **Email History**.
+- A background task in the Django server expires reservations, releases finished events and sends event-day reminders every 20 seconds. `python manage.py process_parking_schedule` does the same for use with a scheduler.
+
+### Email delivery (Brevo)
+Emails go through Brevo's HTTPS API. SMTP does not work on Render's free tier, which blocks outbound SMTP ports.
+1. Create a free Brevo account (300 emails per day).
+2. Under **Senders, Domains & Dedicated IPs → Senders**, add and verify the Gmail address you will send from.
+3. Under **SMTP & API → API Keys**, create an API key.
+4. In `backend/.env` (and in the Render environment variables), set `BREVO_API_KEY` and `DEFAULT_FROM_EMAIL=Campus Parking Management System <your-verified@gmail.com>`.
+5. Test it with `python manage.py send_test_email you@example.com`.
+
+Without a key, notices are only printed in the backend window and shown as "Console only". A Gmail sender works, but some messages may land in spam. A sender on your own domain, authenticated in Brevo (DKIM and DMARC), delivers best. Each event uses about two emails per member (the notice and the reminder), and every email counts toward the 300-per-day limit. Emails over the limit show as **Failed** in Email History and can be retried.
+
+### Keeping reminders on time on Render's free tier
+Render puts an idle free backend to sleep, which also pauses the reminder scheduler. To keep it on time, let an outside scheduler call the backend every 10 minutes:
+1. Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(32))"`, and set it as `CRON_SECRET` in the Render environment.
+2. On cron-job.org (free), create a job: URL `https://<your-backend>.onrender.com/api/cron/run/`, method POST, every 10 minutes, header `Authorization: Bearer <CRON_SECRET>`.
+3. A successful run answers `{"ok": true, ...}`. Without `CRON_SECRET` the endpoint is turned off (404).
+
+## Installable app (PWA)
+- The site installs as **CampusPark** on Android, iPhone/iPad and desktop. On Android and in Chrome/Edge, use **Install app** in the user menu or on the sign-in page. On iPhone, the same button shows the Share → Add to Home Screen steps. An app installed on iPhone keeps its own storage, so users sign in once more inside it.
+- Only the app itself is cached (`vite-plugin-pwa`, `frontend/vite.config.ts`). Parking data (`/api`) and live updates (`/ws`) always come from the network, so the app never shows an outdated slot status. Without a connection it opens on the last signed-in account and says that live availability needs a connection.
+- A new deployment shows "A new version of CampusPark is available" with a **Refresh** button, rather than reloading in the middle of someone's work. Open apps check for a new version every hour.
+- Icons are generated from `public/favicon.svg` with `npx pwa-assets-generator` (settings in `pwa-assets.config.ts`).
+- The service worker only runs in a production build. Test it with `npm run build && npx vite preview`, not `npm run dev`.
+
+## Phone notifications (Web Push)
+- Student assistants and faculty can turn on **Phone notifications** under **Account Settings** (one switch, per device). The dashboard invites them once. Admins and guards do not receive phone notifications.
+- Pushed: event published, changed or cancelled, the event-day reminder, and parking session ending soon or ended. Gate entry and exit notices stay in the bell only, so plate numbers never show on a lock screen.
+- Setup: run `python manage.py generate_vapid_keys` once, then put `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in `backend/.env` and in the Render environment. Never change the keys afterwards: every device would have to turn notifications on again. Empty keys turn the feature off.
+- iPhone and iPad: works only in the installed app (Add to Home Screen, iOS 16.4 or later). Android, Windows and macOS work in the browser as well.
+- Signing out removes the device, so a shared phone never shows the previous user's notices. Devices that turn notifications off or uninstall the app are removed automatically.
+- Works only in a production build: test with `npm run build && npx vite preview`.
 
 ## Accounts and verification
 - Student assistants and faculty register with a photo of their DLL School ID. New accounts stay **Pending** until an administrator approves them under **User Management → ID Verification**. There is no limit on the number of Student Assistant accounts.

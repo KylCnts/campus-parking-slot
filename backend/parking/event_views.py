@@ -143,6 +143,7 @@ class ParkingEventViewSet(viewsets.ModelViewSet):
             before_slots != after_slots or starts != event.starts_at or ends != event.ends_at or d.get("name", event.name) != event.name
         )
         was_published = event.status == ParkingEvent.Status.PUBLISHED
+        original_date = event.event_date
 
         with transaction.atomic():
             lock_spaces(sorted(before_slots | after_slots))
@@ -157,7 +158,10 @@ class ParkingEventViewSet(viewsets.ModelViewSet):
             if was_published:
                 if materially_changed:
                     event.revision += 1
-                    event.save(update_fields=["revision", "updated_at"])
+                    if original_date != event.event_date:
+                        # A new day needs its own reminder, unless it is today: this update notice covers today.
+                        event.reminder_sent_at = timezone.now() if event.event_date == timezone.localdate() else None
+                    event.save(update_fields=["revision", "reminder_sent_at", "updated_at"])
                     queue_notifications(event, EventNotification.Kind.UPDATED)
                 sync_event_spaces(sorted(before_slots | after_slots))
             audit(request, "EVENT_UPDATED", event, before, self._event_snapshot(event))

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { api, setSessionExpiredHandler, tokens } from '@/lib/api'
+import { forgetPushDevice } from '@/lib/push'
 import type { Role, User } from '@/lib/types'
 
 interface AuthState {
@@ -13,6 +14,28 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null)
+
+// The last signed-in profile, so the installed app still opens when the server cannot be reached
+// (no signal, or the backend is waking up). The server stays the authority: a rejected session still signs out.
+const USER_CACHE = 'cp_user'
+
+function cachedUser(): User | null {
+  try {
+    const raw = localStorage.getItem(USER_CACHE)
+    return raw ? (JSON.parse(raw) as User) : null
+  } catch {
+    return null
+  }
+}
+
+function cacheUser(user: User | null) {
+  try {
+    if (user) localStorage.setItem(USER_CACHE, JSON.stringify(user))
+    else localStorage.removeItem(USER_CACHE)
+  } catch {
+    /* storage full or blocked: the cache is only a convenience */
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -37,8 +60,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshUser()
       .catch((e) => {
         if (e.response?.status === 401) tokens.clear()
+        else if (!e.response) setUser(cachedUser()) // offline: open with the last known profile
       })
       .finally(() => setLoading(false))
+  }, [refreshUser])
+
+  // Keep the cached profile in step with the session.
+  useEffect(() => {
+    if (!loading) cacheUser(user)
+  }, [user, loading])
+
+  // Back online: confirm the session with the server again.
+  useEffect(() => {
+    const onOnline = () => {
+      if (tokens.refresh) refreshUser().catch(() => {})
+    }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
   }, [refreshUser])
 
   const login = useCallback(async (email: string, password: string) => {
@@ -49,6 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async () => {
+    await forgetPushDevice() // this device stops receiving the signed-out user's notifications
     try {
       await api.post('/auth/logout/', { refresh: tokens.refresh })
     } catch {

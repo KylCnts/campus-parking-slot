@@ -73,7 +73,7 @@ function EventForm({ event, onDone, onCancel }: { event: ParkingEvent | null; on
       } else {
         await api.post('/events/', { ...body, publish })
       }
-      toast.success(publish ? 'Event published. Users are being notified by email.' : published ? 'Event updated.' : 'Draft saved.')
+      toast.success(publish ? 'Event published. Users are being notified now and will be reminded on the event day.' : published ? 'Event updated.' : 'Draft saved.')
       onDone()
     } catch (err) {
       const data = (err as { response?: { data?: { conflicts?: Conflict[] } } }).response?.data
@@ -92,17 +92,17 @@ function EventForm({ event, onDone, onCancel }: { event: ParkingEvent | null; on
   const slotNames = spaces.filter((s) => selected.has(s.id)).map((s) => s.slot_number)
 
   return (
-    <form onSubmit={submit} className="grid items-start gap-6 xl:grid-cols-[minmax(0,24rem)_1fr]" noValidate>
-      <Card className="xl:sticky xl:top-20">
+    <form onSubmit={submit} className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 2xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]" noValidate>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle className="text-base">{event ? 'Edit event' : 'New event'}</CardTitle>
-          <CardDescription>{published ? 'Changing the schedule or parking spaces emails users an update.' : 'Publishing emails approved student assistants and faculty. Slots turn blue on the event day.'}</CardDescription>
+          <CardDescription>{published ? 'Changing the schedule or parking spaces sends users an update.' : 'Publishing notifies approved student assistants and faculty by email and on their phones. Slots turn blue on the event day.'}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4">
-          <Field label="Event name" error={errors.name}>
+        <CardContent className="grid gap-4 md:grid-cols-2 2xl:grid-cols-1">
+          <Field label="Event name" error={errors.name} className="md:col-span-2 2xl:col-span-1">
             <Input value={f.name} maxLength={150} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </Field>
-          <Field label="Description" error={errors.description}>
+          <Field label="Description" error={errors.description} className="md:col-span-2 2xl:col-span-1">
             <Textarea rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
           </Field>
           <Field label="Event date" error={errors.event_date}>
@@ -116,34 +116,23 @@ function EventForm({ event, onDone, onCancel }: { event: ParkingEvent | null; on
               <Input type="time" value={f.end_time} onChange={(e) => setF({ ...f, end_time: e.target.value })} />
             </Field>
           </div>
-          <div>
+          <div className="md:col-span-2 2xl:col-span-1">
             <p className="text-sm font-medium">Selected parking spaces ({selected.size})</p>
-            <p className={cn('mt-1 text-xs', errors.space_ids ? 'text-destructive' : 'text-muted-foreground')}>{errors.space_ids || slotNames.join(', ') || 'Click slots on the map to select them.'}</p>
+            <p className={cn('mt-1 text-xs break-words', errors.space_ids ? 'text-destructive' : 'text-muted-foreground')}>{errors.space_ids || slotNames.join(', ') || 'Select slots on the map.'}</p>
           </div>
           {conflicts.length > 0 && (
-            <div role="alert" className="border-destructive/30 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm">
+            <div role="alert" className="border-destructive/30 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm md:col-span-2 2xl:col-span-1">
               <p className="mb-1 flex items-center gap-2 font-medium"><CircleAlert className="size-4" /> Conflicting parking spaces</p>
               <ul className="space-y-1 text-xs">{conflicts.map((c, i) => <li key={i}><strong>{c.slot}:</strong> {c.reason}</li>)}</ul>
             </div>
           )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onCancel}>Back</Button>
-            {published ? (
-              <Button type="button" disabled={busy} onClick={() => save(false)}>{busy && <Loader2 className="animate-spin" />} Save changes</Button>
-            ) : (
-              <>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => save(false)}>Save draft</Button>
-                <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Send />} Save and publish</Button>
-              </>
-            )}
-          </div>
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle className="text-base">Select parking spaces</CardTitle>
-          <CardDescription>Click individual slots, or select a whole row.</CardDescription>
+          <CardDescription>Tap individual slots, or select a whole row.</CardDescription>
           <div className="flex flex-wrap gap-2 pt-2">
             {areas.map((a) => <Button key={a} type="button" size="sm" variant="outline" onClick={() => toggleArea(a)}>{a}</Button>)}
             <Button type="button" size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
@@ -153,6 +142,28 @@ function EventForm({ event, onDone, onCancel }: { event: ParkingEvent | null; on
           {map.data ? <ParkingMap2D spaces={spaces} onSlotClick={toggle} selectedIds={selected} isDimmed={(s) => selected.size > 0 && !selected.has(s.id)} /> : <Skeleton className="h-96" />}
         </CardContent>
       </Card>
+
+      {/* One action bar, always in reach at the bottom of the screen: no scrolling back up after picking slots. */}
+      <div className="bg-background/95 sticky bottom-0 z-20 -mx-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-6 sm:px-6 2xl:col-span-2">
+        <p className={cn('w-full text-sm sm:mr-auto sm:w-auto', errors.space_ids ? 'text-destructive font-medium' : 'text-muted-foreground')} aria-live="polite">
+          {errors.space_ids || (selected.size ? `${selected.size} parking space${selected.size === 1 ? '' : 's'} selected` : 'No parking spaces selected')}
+        </p>
+        <div className="flex w-full justify-end gap-2 sm:w-auto">
+          <Button type="button" variant="ghost" onClick={onCancel}>Back</Button>
+          {published ? (
+            <Button type="button" disabled={busy} onClick={() => save(false)}>{busy && <Loader2 className="animate-spin" />} Save changes</Button>
+          ) : (
+            <>
+              <Button type="button" variant="outline" disabled={busy} onClick={() => save(false)}>Save draft</Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" /> : <Send />}
+                <span className="sm:hidden">Publish</span>
+                <span className="hidden sm:inline">Save and publish</span>
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
     </form>
   )
 }
@@ -172,7 +183,7 @@ export default function EventParking() {
     try {
       if (type === 'delete') await api.delete(`/events/${event.id}/`)
       else await api.post(`/events/${event.id}/${type}/`)
-      toast.success({ cancel: 'Event cancelled. Users are being notified.', release: 'Parking spaces released.', delete: 'Draft deleted.', publish: 'Event published. Users are being notified by email.' }[type])
+      toast.success({ cancel: 'Event cancelled. Users are being notified.', release: 'Parking spaces released.', delete: 'Draft deleted.', publish: 'Event published. Users are being notified now and will be reminded on the event day.' }[type])
       list.reload()
     } catch (err) {
       toast.error(apiError(err))

@@ -264,7 +264,7 @@ export default function ParkingMap2D({
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => setView(v)}
-                className={cn('focus-visible:ring-ring/50 flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium outline-none focus-visible:ring-[3px]', view === v ? 'bg-card shadow-sm' : 'text-muted-foreground')}
+                className={cn('focus-visible:ring-ring/50 flex h-7 pointer-coarse:h-9 cursor-pointer items-center gap-1.5 rounded-md px-2.5 font-medium outline-none focus-visible:ring-[3px]', view === v ? 'bg-card shadow-sm' : 'text-muted-foreground')}
               >
                 {v === 'map' ? <MapIcon className="size-3.5" /> : <LayoutGrid className="size-3.5" />}
                 {v === 'map' ? 'Map' : 'List'}
@@ -273,10 +273,10 @@ export default function ParkingMap2D({
           </div>
           {view === 'map' && (
             <div className="flex items-center gap-1">
-              <Button type="button" variant="outline" size="icon" className="size-8" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.25))}><Minus /></Button>
+              <Button type="button" variant="outline" size="icon" className="size-8 pointer-coarse:size-10" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, z - 0.25))}><Minus /></Button>
               <span className="w-11 text-center text-xs tabular-nums" aria-live="polite">{Math.round(zoom * 100)}%</span>
-              <Button type="button" variant="outline" size="icon" className="size-8" aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.25))}><Plus /></Button>
-              <Button type="button" variant="outline" size="icon" className="size-8" aria-label="Reset zoom" onClick={() => setZoom(1)}><RotateCcw /></Button>
+              <Button type="button" variant="outline" size="icon" className="size-8 pointer-coarse:size-10" aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((z) => Math.min(3, z + 0.25))}><Plus /></Button>
+              <Button type="button" variant="outline" size="icon" className="size-8 pointer-coarse:size-10" aria-label="Reset zoom" onClick={() => setZoom(1)}><RotateCcw /></Button>
             </div>
           )}
         </div>
@@ -285,8 +285,9 @@ export default function ParkingMap2D({
         <strong className="text-foreground font-semibold">S</strong> marks the 3 student assistant motorcycle spaces. All other spaces are for faculty.
         {view === 'map' && <span className="lg:hidden"> Swipe inside the map to see all of it, or switch to List for larger slot buttons.</span>}
       </p>
+      {/* contain-inline-size: the map's 900px minimum scrolls inside its box and never widens the page or its layout grid. */}
       {view === 'map' ? (
-        <div className={cn('overscroll-x-contain overflow-auto rounded-lg border', zoom > 1 && 'max-h-[80vh]')}>
+        <div className={cn('overscroll-x-contain overflow-auto rounded-lg border [contain:inline-size]', zoom > 1 && 'max-h-[80vh]')}>
           <svg viewBox="0 0 1800 1400" role="group" aria-label="Top-down map of the campus parking area" className="block h-auto max-w-none" style={{ width: `${zoom * 100}%`, minWidth: 900 * zoom }}>
             <SitePlan />
             {placed.map((s) => (

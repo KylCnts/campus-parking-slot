@@ -307,6 +307,7 @@ class ParkingSettingsSerializer(serializers.ModelSerializer):
             "closing_time",
             "low_availability_threshold",
             "session_reminder_minutes",
+            "event_reminder_time",
             "session_grace_minutes",
             "allow_cross_category_parking",
             "guidelines",

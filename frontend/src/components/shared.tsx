@@ -58,14 +58,14 @@ export function StatCard({
   className?: string
 }) {
   return (
-    <Card className={cn('gap-0 py-4', className)}>
+    <Card className={cn('@container gap-0 py-4', className)}>
       <div className="flex items-start justify-between gap-3 px-4">
         <div className="min-w-0">
-          <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{label}</p>
+          <p className="text-muted-foreground text-xs font-medium tracking-wide break-words uppercase">{label}</p>
           <p className="mt-1.5 text-2xl font-semibold tabular-nums">{value}</p>
           {sub && <p className="text-muted-foreground mt-1 text-xs">{sub}</p>}
         </div>
-        <div className={cn('rounded-lg p-2', tones[tone])}>
+        <div className={cn('hidden shrink-0 rounded-lg p-2 @[11rem]:block', tones[tone])}>
           <Icon className="size-5" />
         </div>
       </div>

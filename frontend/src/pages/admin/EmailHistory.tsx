@@ -12,7 +12,7 @@ import { useDebounced, useFetch } from '@/lib/hooks'
 import type { EventNotification, Paginated } from '@/lib/types'
 import { apiError, fmtDateTime } from '@/lib/utils'
 
-const KIND = { PUBLISHED: 'Published', UPDATED: 'Updated', CANCELLED: 'Cancelled' }
+const KIND = { PUBLISHED: 'Published', UPDATED: 'Updated', CANCELLED: 'Cancelled', REMINDER: 'Event-day reminder' }
 
 export default function EmailHistory() {
   const [page, setPage] = useState(1)
@@ -34,11 +34,11 @@ export default function EmailHistory() {
 
   return (
     <div>
-      <PageHeader title="Email Notification History" description="Every event notice sent to registered users." />
+      <PageHeader title="Email Notification History" description="Every event notice and event-day reminder sent to registered users." />
       {list.data && !list.data.email_delivery_enabled && (
         <div role="status" className="border-reserved/60 bg-reserved/15 mb-4 flex gap-3 rounded-lg border px-4 py-3 text-sm">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          <span>No email server is configured, so notices are only printed in the backend window and do not reach inboxes. Add your SMTP details to <code className="font-mono">backend/.env</code> to deliver them.</span>
+          <span>No email provider is configured, so notices are only printed in the backend window and do not reach inboxes. Add your Brevo API key (<code className="font-mono">BREVO_API_KEY</code>) to <code className="font-mono">backend/.env</code> to deliver them.</span>
         </div>
       )}
       <Card className="gap-0 py-0">
@@ -56,6 +56,7 @@ export default function EmailHistory() {
             <option value="PUBLISHED">Published</option>
             <option value="UPDATED">Updated</option>
             <option value="CANCELLED">Cancelled</option>
+            <option value="REMINDER">Event-day reminder</option>
           </Select>
         </div>
         <Table stack>

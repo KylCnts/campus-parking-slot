@@ -14,9 +14,9 @@ function Values({ value }: { value: Record<string, unknown> | null }) {
   return (
     <dl className="space-y-0.5">
       {Object.entries(value).map(([k, v]) => (
-        <div key={k} className="flex gap-1.5">
+        <div key={k} className="flex flex-wrap gap-x-1.5">
           <dt className="text-muted-foreground shrink-0">{k.replace(/_/g, ' ')}:</dt>
-          <dd className="break-words">{Array.isArray(v) ? v.join(', ') : String(v ?? '—')}</dd>
+          <dd className="min-w-0 break-words">{Array.isArray(v) ? v.join(', ') : String(v ?? '—')}</dd>
         </div>
       ))}
     </dl>
@@ -73,8 +73,8 @@ export default function AuditTrail() {
                 </TableCell>
                 <TableCell label="Action" className="align-top"><Badge variant="secondary">{e.action.replace(/_/g, ' ')}</Badge></TableCell>
                 <TableCell label="Affected record" className="max-w-52 align-top text-xs whitespace-normal">{e.target_label}</TableCell>
-                <TableCell label="Previous value" className="max-w-60 align-top text-xs whitespace-normal"><Values value={e.previous_value} /></TableCell>
-                <TableCell label="New value" className="max-w-60 align-top text-xs whitespace-normal"><Values value={e.new_value} /></TableCell>
+                <TableCell label="Previous value" className="max-w-60 min-w-44 align-top text-xs whitespace-normal"><Values value={e.previous_value} /></TableCell>
+                <TableCell label="New value" className="max-w-60 min-w-44 align-top text-xs whitespace-normal"><Values value={e.new_value} /></TableCell>
                 <TableCell label="Reason" className="max-w-52 align-top text-xs whitespace-normal">{e.reason || '—'}</TableCell>
               </TableRow>
             ))}

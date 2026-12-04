@@ -281,6 +281,8 @@ class ParkingEvent(models.Model):
     published_at = models.DateTimeField(null=True, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
     released_at = models.DateTimeField(null=True, blank=True)
+    # Set once the event-day reminder has been queued, so it goes out only once per event.
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -301,6 +303,7 @@ class EventNotification(models.Model):
         PUBLISHED = "PUBLISHED", "Event published"
         UPDATED = "UPDATED", "Event updated"
         CANCELLED = "CANCELLED", "Event cancelled"
+        REMINDER = "REMINDER", "Event-day reminder"
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
@@ -416,6 +419,9 @@ class ParkingSettings(models.Model):
     session_reminder_minutes = models.PositiveIntegerField(
         default=15, help_text="How long before the estimated departure time the reminder is sent."
     )
+    event_reminder_time = models.TimeField(
+        default="07:00", help_text="On the day of an event, students and faculty are reminded by email at this time."
+    )
     session_grace_minutes = models.PositiveIntegerField(
         default=15, help_text="How long after the estimated departure time a session is released automatically."
     )
@@ -443,3 +449,23 @@ class ParkingSettings(models.Model):
         if created:
             obj.refresh_from_db()  # turn the text defaults into real time values
         return obj
+
+
+class PushSubscription(models.Model):
+    """One browser or installed app that turned on phone notifications (Web Push)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.TextField(unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    user_agent = models.CharField(max_length=300, blank=True)
+    failures = models.PositiveIntegerField(default=0)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Push device of {self.user_id}"

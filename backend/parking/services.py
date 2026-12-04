@@ -79,8 +79,14 @@ def broadcast_parking_update(event="parking.changed", detail=None):
     db_transaction.on_commit(_do)
 
 
-def notify(user, title, message, level=Notification.Level.INFO, link=""):
+def notify(user, title, message, level=Notification.Level.INFO, link="", push=False, push_ttl=None, push_urgency="normal"):
+    """Bell notification, live over the WebSocket. With push=True it also goes to the user's phone (SA and faculty
+    only, when they turned phone notifications on). Keep pushed text free of plate numbers: it shows on lock screens."""
     n = Notification.objects.create(user=user, title=title, message=message, level=level, link=link)
+    if push:
+        from .push import DEFAULT_TTL, send_push
+
+        send_push(user, title, message, link, tag=f"n{n.pk}", ttl=push_ttl or DEFAULT_TTL, urgency=push_urgency)
     db_transaction.on_commit(
         lambda: _send(
             f"user_{user.pk}",

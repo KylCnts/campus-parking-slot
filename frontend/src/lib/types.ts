@@ -199,6 +199,7 @@ export interface ParkingSettings {
   closing_time: string
   low_availability_threshold: number
   session_reminder_minutes: number
+  event_reminder_time: string
   session_grace_minutes: number
   allow_cross_category_parking: boolean
   guidelines: string
@@ -251,7 +252,7 @@ export interface EventNotification {
   event_name: string
   recipient_name: string | null
   recipient_email: string
-  kind: 'PUBLISHED' | 'UPDATED' | 'CANCELLED'
+  kind: 'PUBLISHED' | 'UPDATED' | 'CANCELLED' | 'REMINDER'
   revision: number
   subject: string
   status: 'PENDING' | 'SENT' | 'LOGGED' | 'FAILED'

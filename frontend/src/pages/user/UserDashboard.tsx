@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, BookOpen, Car, Map } from 'lucide-react'
 import { AvailabilityCard, ParkingAreasCard } from '@/components/parking'
+import { PushPromptCard } from '@/components/PushNotifications'
 import { LiveIndicator, PageHeader } from '@/components/shared'
 import { VehicleColor } from '@/components/vehicle-color'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,9 @@ export default function UserDashboard() {
     <div className="space-y-6">
       <PageHeader title={`${label} Parking Dashboard`} description={`Welcome back, ${user?.full_name.split(' ')[0]}. Check ${label.toLowerCase()} parking before you arrive.`} actions={
           <>
-            <LiveIndicator updatedAt={s?.last_updated} />
+            <span className="sm:hidden">
+              <LiveIndicator updatedAt={s?.last_updated} />
+            </span>
             <Button asChild size="sm">
               <Link to="/my-parking">
                 <Car /> My Parking
@@ -44,8 +47,10 @@ export default function UserDashboard() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <AvailabilityCard title={isFaculty ? 'Faculty parking availability' : 'Student assistant motorcycle parking'} stats={s} className="lg:col-span-2" />
+      <PushPromptCard />
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <AvailabilityCard title={isFaculty ? 'Faculty parking availability' : 'Student assistant motorcycle parking'} stats={s} className="xl:col-span-2" />
         <Card className="gap-4">
           <CardHeader>
             <CardTitle className="text-base">My registered vehicle</CardTitle>
@@ -57,7 +62,7 @@ export default function UserDashboard() {
                   <div className="bg-primary/15 text-primary rounded-md p-2">
                     <Car className="size-5" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-mono text-lg font-bold">{vehicle.plate_number}</p>
                     <p className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-sm">
                       <VehicleColor color={vehicle.color} /> <span className="capitalize">{vehicle.vehicle_type.toLowerCase()}</span>
@@ -65,7 +70,7 @@ export default function UserDashboard() {
                     {vehicle.brand_model && <p className="text-muted-foreground text-sm">{vehicle.brand_model}</p>}
                   </div>
                 </div>
-                <Button asChild variant="outline" size="sm" className="w-full">
+                <Button asChild variant="outline" size="sm" className="h-auto min-h-8 w-full py-1.5 text-center whitespace-normal">
                   <Link to="/my-vehicle">
                     Vehicle details & parking history <ArrowRight />
                   </Link>

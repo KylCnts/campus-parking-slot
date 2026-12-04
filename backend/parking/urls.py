@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from . import event_views, sessions, views
+from . import cron, event_views, push_views, sessions, views
 
 router = DefaultRouter()
 router.register("areas", views.ParkingAreaViewSet, basename="area")
@@ -22,5 +22,9 @@ urlpatterns = [
     path("reports/", views.reports),
     path("settings/", views.parking_settings),
     path("meta/", views.meta),
+    path("cron/run/", cron.run_schedule),
+    path("push/config/", push_views.push_config),
+    path("push/subscribe/", push_views.push_subscribe),
+    path("push/unsubscribe/", push_views.push_unsubscribe),
     path("", include(router.urls)),
 ]

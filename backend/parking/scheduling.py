@@ -139,7 +139,7 @@ def _process_sessions(now, changed):
             changed.append(space.slot_number)
         log_session(session, ParkingSessionLog.Action.EXPIRED, note="Released after the grace period.")
         if session.vehicle.owner:
-            notify(session.vehicle.owner, "Parking session ended", f"Your session at {space.slot_number} was released after the grace period.", Notification.Level.WARNING, "/my-parking")
+            notify(session.vehicle.owner, "Parking session ended", f"Your session at {space.slot_number} was released after the grace period.", Notification.Level.WARNING, "/my-parking", push=True)
 
     due = active.filter(reminder_sent_at__isnull=True, estimated_departure__gt=now, estimated_departure__lte=now + remind_window)
     for session in due.select_related("vehicle__owner", "space"):
@@ -150,12 +150,12 @@ def _process_sessions(now, changed):
         if owner:
             when = timezone.localtime(session.estimated_departure).strftime("%I:%M %p").lstrip("0")
             message = f"Your parking session at {session.space.slot_number} ends at {when}. Extend it or release the space when you leave."
-            notify(owner, "Parking session ending soon", message, Notification.Level.WARNING, "/my-parking")
+            notify(owner, "Parking session ending soon", message, Notification.Level.WARNING, "/my-parking", push=True, push_ttl=int(remind_window.total_seconds()), push_urgency="high")
             send_user_email(owner.email, "Campus Parking - Session Ending Soon", f"Dear {owner.full_name},\n\n{message}\n\nParking Management System\n")
 
 
 def process_schedule():
-    """Expire overdue sessions and release slots of finished events."""
+    """Expire overdue sessions, release slots of finished events and send event-day reminders."""
     now = timezone.now()
     changed = []
 
@@ -174,6 +174,10 @@ def process_schedule():
                     changed.append(space.slot_number)
 
         _process_sessions(now, changed)
+
+        from .events import send_due_reminders  # imported here: events.py imports this module
+
+        send_due_reminders(now)
 
         # Turn slots blue once the day of their event arrives.
         due = (
@@ -196,7 +200,7 @@ def process_schedule():
     return changed
 
 
-def _retry_stuck_emails():
+def retry_stuck_emails():
     from .events import deliver_notifications
 
     cutoff = timezone.now() - timedelta(minutes=2)
@@ -215,7 +219,7 @@ def _loop():
         try:
             close_old_connections()
             process_schedule()
-            _retry_stuck_emails()
+            retry_stuck_emails()
         except Exception:  # keep the loop alive through a temporary database outage
             log.exception("Parking schedule run failed")
         finally:

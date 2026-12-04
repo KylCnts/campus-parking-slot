@@ -242,9 +242,11 @@ export default function ParkingSpaces() {
 
         <TabsContent value="spaces">
           <Card className="gap-0 py-0">
-            <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center">
-              <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Search slot, area, notes…" />
-              <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-5 lg:max-w-3xl">
+            <div className="flex flex-wrap items-center gap-3 border-b p-4">
+              <div className="min-w-0 flex-1 basis-56">
+                <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1) }} placeholder="Search slot, area, notes…" />
+              </div>
+              <div className="order-last grid w-full grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
                 <Select value={area} onChange={filter(setArea)}>
                   <option value="">All areas</option>
                   {areaList.map((a) => (
@@ -276,7 +278,7 @@ export default function ParkingSpaces() {
                   <option value="-updated_at">Sort: Recently updated</option>
                 </Select>
               </div>
-              <div className="flex gap-2 lg:ml-auto">
+              <div className="ml-auto flex gap-2">
                 <Button variant="outline" onClick={() => setBulk(true)} disabled={!areaList.length}>
                   <Layers /> Bulk add
                 </Button>

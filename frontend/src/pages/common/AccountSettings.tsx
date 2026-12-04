@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Loader2, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
+import { PushSettingsCard } from '@/components/PushNotifications'
 import { PageHeader, PasswordInput } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -42,7 +43,7 @@ export default function AccountSettings() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <PageHeader title="Account Settings" description="Manage your password and session." />
+      <PageHeader title="Account Settings" description="Manage your password, phone notifications and session." />
       {user?.must_change_password && (
         <p role="alert" className="border-reserved/60 bg-reserved/15 rounded-lg border px-4 py-3 text-sm font-medium">You are using a temporary password. Change it to continue.</p>
       )}
@@ -70,6 +71,7 @@ export default function AccountSettings() {
           </form>
         </CardContent>
       </Card>
+      <PushSettingsCard />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Session</CardTitle>
