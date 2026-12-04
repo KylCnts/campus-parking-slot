@@ -16,7 +16,7 @@ Every open dashboard updates instantly over WebSockets, with no page refresh nee
 backend/
   config/            settings, URLs, ASGI (HTTP + WebSocket routing)
   accounts/          custom User model (roles), auth, registration, password reset, user management
-  parking/           areas, spaces, vehicles, transactions, record reports, notifications,
+  parking/           areas, spaces, vehicles, transactions, notifications,
                      activity logs, settings, analytics, reports, WebSocket consumer
     services.py      availability stats + realtime broadcast + logging/notification helpers
     management/commands/seed_demo.py   demo data
@@ -129,17 +129,17 @@ Render puts an idle free backend to sleep, which also pauses the reminder schedu
 ## Accounts and verification
 - Student assistants and faculty register with a photo of their DLL School ID. New accounts stay **Pending** until an administrator approves them under **User Management → ID Verification**. There is no limit on the number of Student Assistant accounts.
 - Vehicle colors are chosen from a fixed list (`VEHICLE_COLORS` in `accounts/constants.py`, also served by `/api/meta/`). Older free-text colors are kept until the vehicle's color is changed.
-- Student assistants and faculty raise parking concerns in person with the Admin / Security Guard at the guard house beside the parking area; there is no in-app report form. Incorrect parking records are tracked by administrators under **Record Reports**. (An earlier User Reports feature was removed; migration `0013_retire_user_reports` keeps its `parking_userreport` table and any submitted rows in the database, unused.)
+- Student assistants and faculty raise parking concerns in person with the Admin / Security Guard at the guard house beside the parking area; there is no in-app report form. Incorrect parking records are corrected directly under **Transactions** (Cancel, with a required reason, or Release); every correction is kept in the audit trail. (Earlier User Reports and Record Reports features were removed: migration `0013_retire_user_reports` keeps the `parking_userreport` table and its rows in the database, unused; migration `0016_retire_record_reports` drops the empty incident report table.)
 - The photo is stored privately and deleted after the decision. The decision itself stays on record.
 - Accounts can be suspended, archived and restored. Administrative actions are kept in a permanent **Audit Trail** (under **Logs & Audit**, next to **Activity Logs**).
 - `python manage.py reset_admin_password <email>` issues a one-time administrator password that must be changed at the next sign-in.
 
 ## Roles
-- **Admin / Security Guard:** dashboard and analytics, manage spaces/areas/categories, users, vehicles, transactions (with search, sort, date filter and pagination). Also reports (daily/weekly/monthly/student/faculty, with CSV and print/PDF), record reports, activity logs and parking settings.
+- **Admin / Security Guard:** dashboard and analytics, manage spaces/areas/categories, users, vehicles, transactions (with search, sort, date filter and pagination; cancel an incorrect record with a reason). Also reports (daily/weekly/monthly/student/faculty, with CSV and print/PDF), activity logs and parking settings.
 - **Student / Faculty:** read-only dashboard for their own category: totals, availability %, area breakdown, slot map, last-updated time, guidelines and their registered vehicle.
 
 ## Main API endpoints (`/api/…`)
 `auth/login|refresh|logout|register|me|change-password|password-reset|password-reset/confirm`,
 `users/` (+`toggle-active`, `stats`), `areas/`, `spaces/` (+`bulk-create`), `vehicles/` (+`lookup`, `mine`),
-`transactions/` (+`entry`, `{id}/exit`, `{id}/cancel`, `active`), `incident-reports/`, `notifications/` (+`mark-all-read`),
+`transactions/` (+`entry`, `{id}/exit`, `{id}/cancel` with a required `reason`, `active`), `notifications/` (+`mark-all-read`),
 `activity-logs/`, `dashboard/summary/`, `analytics/`, `reports/`, `settings/`, `meta/`.

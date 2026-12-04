@@ -145,55 +145,80 @@
   }
 }
 
-/* Phones: tables marked `stack` show each row as a labelled card instead of scrolling sideways.
-   Screen only, so printed reports always keep the normal table layout. */
-@media screen and (max-width: 767.98px) {
-  .table-stack thead {
+/* Tables marked `stack` show each row as a labelled card whenever their columns do not fit (the Table component
+   measures this and adds .table-stacked). Screen only, so printed reports always keep the normal table layout. */
+.table-wrap {
+  container-type: inline-size;
+}
+@media screen {
+  .table-stacked thead {
     display: none;
   }
-  .table-stack,
-  .table-stack tbody,
-  .table-stack tr,
-  .table-stack td {
+  .table-stacked,
+  .table-stacked tbody,
+  .table-stacked tr,
+  .table-stacked td {
     display: block;
     width: 100%;
   }
-  .table-stack tr {
+  .table-stacked tr {
     padding: 0.75rem 1rem;
   }
-  .table-stack td {
+  .table-stacked td {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
     padding: 0.3rem 0;
     max-width: none;
+    min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: right;
   }
-  .table-stack td > * {
+  .table-stacked td > * {
     min-width: 0;
   }
-  .table-stack td::before {
+  .table-stacked td::before {
     content: attr(data-label);
     flex-shrink: 0;
     max-width: 45%;
     color: var(--muted-foreground);
+    font-family: var(--font-sans);
     font-size: 0.75rem;
+    letter-spacing: normal;
     font-weight: 500;
     text-align: left;
   }
-  .table-stack td[data-label='']::before {
+  .table-stacked td[data-label='']::before {
     display: none;
   }
-  .table-stack td[data-label=''] {
+  .table-stacked td[data-label=''] {
     justify-content: flex-start;
     text-align: left;
   }
   /* Loading and empty rows span the whole card. */
-  .table-stack td[colspan] {
+  .table-stacked td[colspan] {
     justify-content: center;
+  }
+
+  /* With room for two or more, the cards sit side by side in a grid instead of stretching across the screen. */
+  @container (min-width: 44rem) {
+    .table-stacked tbody {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+      gap: 0.75rem;
+      padding: 0.75rem;
+    }
+    .table-stacked tr,
+    .table-stacked tbody tr:last-child {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg, 0.625rem);
+    }
+    .table-stacked tr:has(> td[colspan]) {
+      grid-column: 1 / -1;
+      border-style: dashed;
+    }
   }
 }
 

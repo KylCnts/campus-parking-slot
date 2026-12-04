@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Loader2, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/shared'
@@ -13,13 +13,10 @@ import { apiError, fieldErrors, fmtDateTime } from '@/lib/utils'
 
 export default function SettingsPage() {
   const { data, setData } = useFetch<ParkingSettings>('/settings/')
-  const [f, setF] = useState<ParkingSettings | null>(null)
+  const [draft, setF] = useState<ParkingSettings | null>(null)
+  const f = draft ?? data
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (data) setF(data)
-  }, [data])
-
   if (!f) return <Skeleton className="h-96" />
   const set = (k: keyof ParkingSettings) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
 
@@ -34,6 +31,7 @@ export default function SettingsPage() {
         session_grace_minutes: Number(f.session_grace_minutes),
       })
       setData(saved)
+      setF(null)
       setErrors({})
       toast.success('Parking settings saved.')
     } catch (err) {

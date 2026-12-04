@@ -1,7 +1,11 @@
-import { Check } from 'lucide-react'
+import { useState } from 'react'
+import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { useMeta } from '@/lib/hooks'
 import type { ColorOption } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+/** The colors most vehicles have, shown first so the picker stays short on phones. */
+const COMMON = ['white', 'black', 'silver', 'gray', 'red', 'blue', 'maroon', 'green']
 
 function findColor(colors: ColorOption[] | undefined, name: string) {
   const wanted = name.trim().toLowerCase()
@@ -50,22 +54,29 @@ export function VehicleColorPicker({
   describedBy?: string
 }) {
   const meta = useMeta()
+  const [showAll, setShowAll] = useState(false)
   const colors = meta?.vehicle_colors
   if (!colors) return <div className="bg-muted h-24 animate-pulse rounded-md" aria-hidden />
   const selected = findColor(colors, value)
+  const common = colors.filter((c) => COMMON.includes(c.value.toLowerCase()))
+  const shortList = common.length >= 6 && common.length < colors.length
+  // A chosen color outside the short list keeps the full list open, so the choice is always visible.
+  const pinnedOpen = !!selected && !common.includes(selected)
+  const expanded = !shortList || showAll || pinnedOpen
   return (
-    <div
-      role="radiogroup"
-      aria-invalid={invalid || undefined}
-      aria-describedby={describedBy}
-      className={cn('grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-3 sm:grid-cols-4', invalid && 'ring-destructive/30 rounded-md ring-2')}
-    >
+    <div className="space-y-1.5">
+      <div
+        role="radiogroup"
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        className={cn('grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-3 sm:grid-cols-4', invalid && 'ring-destructive/30 rounded-md ring-2')}
+      >
       {value && !selected && (
         <p className="text-muted-foreground col-span-full text-xs">
           Current color “{value}” is not on the list. Choose one of the colors below to change it.
         </p>
       )}
-      {colors.map((c) => {
+      {(expanded ? colors : common).map((c) => {
         const checked = selected?.value === c.value
         return (
           <label
@@ -82,6 +93,18 @@ export function VehicleColorPicker({
           </label>
         )
       })}
+      </div>
+      {shortList && !pinnedOpen && (
+        <button
+          type="button"
+          onClick={() => setShowAll(!showAll)}
+          aria-expanded={showAll}
+          className="text-primary focus-visible:ring-ring/50 inline-flex items-center gap-1 rounded-sm text-sm font-medium hover:underline focus-visible:ring-[3px] focus-visible:outline-none"
+        >
+          {showAll ? 'Fewer colors' : `More colors (${colors.length - common.length})`}
+          {showAll ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+        </button>
+      )}
     </div>
   )
 }

@@ -9,6 +9,22 @@ import { useDebounced, useFetch } from '@/lib/hooks'
 import type { AuditEntry, Paginated } from '@/lib/types'
 import { fmtDateTime } from '@/lib/utils'
 
+const SHORT = 6
+
+/** A long list (e.g. every space of an event) shows its first few items; the rest open on request. */
+function ListValue({ items }: { items: unknown[] }) {
+  const [open, setOpen] = useState(false)
+  if (items.length <= SHORT) return <>{items.join(', ')}</>
+  return (
+    <>
+      {(open ? items : items.slice(0, SHORT)).join(', ')}{' '}
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="text-primary font-medium whitespace-nowrap hover:underline">
+        {open ? 'Show less' : `+${items.length - SHORT} more`}
+      </button>
+    </>
+  )
+}
+
 function Values({ value }: { value: Record<string, unknown> | null }) {
   if (!value || !Object.keys(value).length) return <span className="text-muted-foreground">—</span>
   return (
@@ -16,7 +32,7 @@ function Values({ value }: { value: Record<string, unknown> | null }) {
       {Object.entries(value).map(([k, v]) => (
         <div key={k} className="flex flex-wrap gap-x-1.5">
           <dt className="text-muted-foreground shrink-0">{k.replace(/_/g, ' ')}:</dt>
-          <dd className="min-w-0 break-words">{Array.isArray(v) ? v.join(', ') : String(v ?? '—')}</dd>
+          <dd className="min-w-0 break-words">{Array.isArray(v) ? <ListValue items={v} /> : String(v ?? '—')}</dd>
         </div>
       ))}
     </dl>
@@ -81,7 +97,7 @@ export default function AuditTrail() {
           </TableBody>
         </Table>
         {list.data && !list.data.results.length && <EmptyState icon={ScrollText} title="No audit records found" />}
-        <div className="pb-4"><Pagination page={page} count={list.data?.count ?? 0} pageSize={15} onPage={setPage} /></div>
+        <div className="pb-4 empty:hidden"><Pagination page={page} count={list.data?.count ?? 0} pageSize={15} onPage={setPage} /></div>
       </Card>
     </div>
   )

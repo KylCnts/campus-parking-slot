@@ -1,10 +1,11 @@
 import { Gauge, GraduationCap, Percent, Presentation } from 'lucide-react'
-import { ChartCard, EntriesExitsChart, OccupancyBars, SingleBarChart, TrendChart, shortDate } from '@/components/charts'
+import { ChartCard, EntriesExitsChart, OccupancyBars, SingleBarChart, TrendChart } from '@/components/charts'
 import { PageHeader, StatCard } from '@/components/shared'
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { useLiveRefresh } from '@/context/RealtimeContext'
 import { useFetch } from '@/lib/hooks'
 import type { AvailabilitySummary } from '@/lib/types'
+import { shortDate } from '@/lib/utils'
 
 interface AnalyticsData {
   summary: AvailabilitySummary

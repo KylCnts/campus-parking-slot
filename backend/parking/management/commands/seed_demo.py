@@ -17,7 +17,6 @@ from parking.models import (
     ActivityLog,
     Category,
     EventNotification,
-    IncidentReport,
     Notification,
     ParkingArea,
     ParkingEvent,
@@ -56,7 +55,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         rng = random.Random(42)
         if opts["reset"]:
-            for m in (EventNotification, ParkingEvent, Reservation, IncidentReport, Notification, ActivityLog, ParkingTransaction, Vehicle, ParkingSpace, ParkingArea):
+            for m in (EventNotification, ParkingEvent, Reservation, Notification, ActivityLog, ParkingTransaction, Vehicle, ParkingSpace, ParkingArea):
                 m.objects.all().delete()
             User.objects.filter(email__endswith="@campus.edu").delete()
         elif ParkingArea.objects.exists():
@@ -144,7 +143,6 @@ class Command(BaseCommand):
             else:
                 ParkingTransaction.objects.create(vehicle=v, space=sp, category=v.category, entry_time=entry, exit_time=min(now, entry + timedelta(minutes=rng.randint(10, 60))), status="COMPLETED", entry_recorded_by=guards[0], exit_recorded_by=guards[0])
 
-        IncidentReport.objects.create(reported_by=guards[0], kind=IncidentReport.Kind.WRONG_SPACE, subject="Vehicle parked in a different slot than recorded", description="Vehicle recorded at EN-03 was found parked at EN-04. Please verify and correct the record.", plate_number=people[0].plate_number)
         ActivityLog.objects.create(user=admin, action="SEED", description="Demo data seeded.")
 
         self.stdout.write(self.style.SUCCESS(

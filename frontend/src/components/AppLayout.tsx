@@ -7,9 +7,9 @@ import {
   CalendarClock,
   Car,
   CarFront,
+  DoorOpen,
   ClipboardList,
   FileBarChart,
-  FileWarning,
   KeyRound,
   LayoutDashboard,
   Loader2,
@@ -72,7 +72,6 @@ const NAV: Record<Role, NavGroup[]> = {
       title: 'Monitoring',
       items: [
         { to: '/reports', label: 'Reports', icon: FileBarChart },
-        { to: '/incident-reports', label: 'Record Reports', icon: FileWarning },
         { to: '/email-history', label: 'Email History', icon: Mail },
         // Audit Trail and Activity Logs are tabs of one page.
         { to: '/logs', label: 'Logs & Audit', icon: ScrollText },
@@ -183,7 +182,11 @@ export default function AppLayout() {
   }, [loc.pathname, setUnread])
 
   // Mobile menu: close when the page changes, close on Escape, and stop the page behind it from scrolling.
-  useEffect(() => setOpen(false), [loc.pathname])
+  const [menuPath, setMenuPath] = useState(loc.pathname)
+  if (menuPath !== loc.pathname) {
+    setMenuPath(loc.pathname)
+    setOpen(false)
+  }
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
@@ -235,6 +238,14 @@ export default function AppLayout() {
             <LiveIndicator />
           </div>
           <div className="ml-auto flex items-center gap-1">
+            {/* The guard's main job (recording entries and exits) is one tap away from every page. */}
+            {user?.role === 'ADMIN' && !loc.pathname.startsWith('/parking-map') && (
+              <Button asChild size="sm" className="mr-1">
+                <Link to="/parking-map" aria-label="Gate: record vehicle entry or exit">
+                  <DoorOpen /> Gate
+                </Link>
+              </Button>
+            )}
             <Button variant="ghost" size="icon" onClick={() => setDark(!dark)} aria-label="Toggle theme">
               {dark ? <Sun /> : <Moon />}
             </Button>

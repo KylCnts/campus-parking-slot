@@ -100,3 +100,8 @@ export function downloadCSV(filename: string, rows: Record<string, unknown>[]) {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+/** "2026-12-04" as a short chart label ("Dec 4"). */export function shortDate(v: string) {
+  const d = new Date(v + 'T00:00:00')
+  return isNaN(d.getTime()) ? v : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}

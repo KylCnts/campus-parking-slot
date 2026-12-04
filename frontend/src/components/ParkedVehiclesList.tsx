@@ -12,7 +12,7 @@ import { fmtDateTime, fmtDuration } from '@/lib/utils'
 
 /** Vehicles currently on campus. "Exit" opens the plate search of the parking map for that vehicle. */
 export default function ParkedVehiclesList({ onExit }: { onExit: (plate: string) => void }) {
-  useTick(30000)
+  const now = useTick(30000)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
@@ -65,7 +65,7 @@ export default function ParkedVehiclesList({ onExit }: { onExit: (plate: string)
                   <span className="font-semibold">{t.slot_number}</span> <span className="text-muted-foreground text-xs">{t.area_name}</span>
                 </TableCell>
                 <TableCell label="Entry time" className="text-xs">{fmtDateTime(t.entry_time)}</TableCell>
-                <TableCell label="Duration" className="tabular-nums">{fmtDuration((Date.now() - new Date(t.entry_time).getTime()) / 60000)}</TableCell>
+                <TableCell label="Duration" className="tabular-nums">{fmtDuration((now - new Date(t.entry_time).getTime()) / 60000)}</TableCell>
                 <TableCell className="text-right">
                   <Button size="sm" variant="outline" className="max-md:w-full" onClick={() => onExit(t.plate_number)}>
                     <LogOut /> Record exit

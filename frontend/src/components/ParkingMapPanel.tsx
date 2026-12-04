@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarClock, CircleAlert, Loader2, LogOut, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import ParkingMap2D, { STATUS_META } from '@/components/ParkingMap2D'
-import { useFlash } from '@/components/parking'
+import ParkingMap2D from '@/components/ParkingMap2D'
+import { STATUS_META } from '@/components/map-status'
+import { useFlash } from '@/lib/useFlash'
 import { VehicleColor } from '@/components/vehicle-color'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -47,12 +48,17 @@ function VehicleEntryForm({ space, onDone, onRefresh, onClose }: { space: MapSpa
   const [busy, setBusy] = useState(false)
   const seq = useRef(0)
 
-  useEffect(() => {
-    const wanted = normalizePlate(plate)
+  const typePlate = (value: string) => {
+    seq.current++ // ignore any lookup still on its way for the old text
+    setPlate(value)
     setMatch(null)
     setError('')
-    if (wanted.length < 3) return setState('idle')
-    setState('searching')
+    setState(normalizePlate(value).length < 3 ? 'idle' : 'searching')
+  }
+
+  useEffect(() => {
+    const wanted = normalizePlate(plate)
+    if (wanted.length < 3) return
     const id = ++seq.current
     const timer = setTimeout(async () => {
       try {
@@ -93,7 +99,7 @@ function VehicleEntryForm({ space, onDone, onRefresh, onClose }: { space: MapSpa
     <div className="grid gap-4">
       <Field label="License Plate Number" htmlFor="entry-plate">
         <div className="relative">
-          <Input id="entry-plate" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="e.g. ABC 1234" className="pr-9 font-mono text-base uppercase" autoFocus autoComplete="off" />
+          <Input id="entry-plate" value={plate} onChange={(e) => typePlate(e.target.value)} placeholder="e.g. ABC 1234" className="pr-9 font-mono text-base uppercase" autoFocus autoComplete="off" />
           <span className="text-muted-foreground absolute inset-y-0 right-3 flex items-center">{state === 'searching' ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}</span>
         </div>
       </Field>

@@ -5,36 +5,40 @@ import type { Meta } from './types'
 /** Fetch a GET endpoint, re-fetching when params change. `reload` re-runs it silently. */
 export function useFetch<T>(url: string | null, params?: Record<string, unknown>) {
   const [data, setData] = useState<T | null>(null)
-  const [loading, setLoading] = useState(!!url)
   const [error, setError] = useState<string | null>(null)
   const key = JSON.stringify(params ?? {})
+  const request = url ? `${url}?${key}` : null
+  // Loading = the current address and filters have not been answered yet. Silent reloads keep showing the data.
+  const [answered, setAnswered] = useState<string | null>(null)
+  const loading = !!request && answered !== request
   const seq = useRef(0)
 
-  const load = useCallback(
-    async (silent = false) => {
-      if (!url) return
-      const id = ++seq.current
-      if (!silent) setLoading(true)
-      try {
-        const res = await api.get<T>(url, { params: JSON.parse(key) })
-        if (id === seq.current) {
+  const load = useCallback(() => {
+    if (!url) return Promise.resolve()
+    const id = ++seq.current
+    const current = () => id === seq.current // a newer request (other filters) wins
+    return api
+      .get<T>(url, { params: JSON.parse(key) })
+      .then(
+        (res) => {
+          if (!current()) return
           setData(res.data)
           setError(null)
-        }
-      } catch (e) {
-        if (id === seq.current) setError((e as Error).message)
-      } finally {
-        if (id === seq.current) setLoading(false)
-      }
-    },
-    [url, key],
-  )
+        },
+        (e) => {
+          if (current()) setError((e as Error).message)
+        },
+      )
+      .finally(() => {
+        if (current()) setAnswered(`${url}?${key}`)
+      })
+  }, [url, key])
 
   useEffect(() => {
     load()
   }, [load])
 
-  const reload = useCallback(() => load(true), [load])
+  const reload = load
   return { data, loading, error, reload, setData }
 }
 
@@ -57,11 +61,12 @@ export function useDebounced<T>(value: T, ms = 350) {
   return v
 }
 
-/** Forces a re-render every `ms` so relative times ("2m ago") stay current. */
+/** The current time, refreshed every `ms` so relative times ("2m ago") and durations stay current. */
 export function useTick(ms = 15000) {
-  const [, set] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const t = setInterval(() => set((n) => n + 1), ms)
+    const t = setInterval(() => setNow(Date.now()), ms)
     return () => clearInterval(t)
   }, [ms])
+  return now
 }

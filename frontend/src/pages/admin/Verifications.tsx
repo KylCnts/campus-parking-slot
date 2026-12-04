@@ -159,7 +159,7 @@ export default function Verifications({ onDecision }: { onDecision?: () => void 
           </TableBody>
         </Table>
         {list.data && !list.data.results.length && <EmptyState icon={ShieldCheck} title={status === 'PENDING' ? 'No registrations are waiting' : 'No records found'} />}
-        <div className="pb-4"><Pagination page={page} count={list.data?.count ?? 0} pageSize={10} onPage={setPage} /></div>
+        <div className="pb-4 empty:hidden"><Pagination page={page} count={list.data?.count ?? 0} pageSize={10} onPage={setPage} /></div>
       </Card>
       {viewing && <IdPreview item={viewing} onClose={() => setViewing(null)} />}
       {rejecting && <RejectDialog item={rejecting} onClose={() => setRejecting(null)} onDone={() => { setRejecting(null); list.reload(); onDecision?.() }} />}

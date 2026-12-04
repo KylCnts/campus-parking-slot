@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CarFront, LogIn, LogOut, Map as MapIcon, Search } from 'lucide-react'
-import ExitSearch from '@/components/ExitSearch'
+import ExitSearch, { type ExitSearchHandle } from '@/components/ExitSearch'
 import ParkedVehiclesList from '@/components/ParkedVehiclesList'
 import { AvailabilityCard } from '@/components/parking'
 import ParkingMapPanel from '@/components/ParkingMapPanel'
@@ -32,21 +32,23 @@ function GateParkingMap() {
   const summary = live ?? initial.data
   const [params, setParams] = useSearchParams()
   const view: View = params.get('view') === 'parked' ? 'parked' : 'map'
+  const exitSearch = useRef<ExitSearchHandle>(null)
   // A plate passed in the address (old /exit?plate= links) opens the exit search straight away.
-  const [exitRequest, setExitRequest] = useState<{ plate: string; nonce: number } | null>(() => {
-    const plate = params.get('plate')
-    return plate ? { plate, nonce: 1 } : null
-  })
+  const [linkedPlate] = useState(() => params.get('plate'))
+  useEffect(() => {
+    if (linkedPlate) exitSearch.current?.find(linkedPlate)
+  }, [linkedPlate])
   const [changed, setChanged] = useState<{ slot: string; nonce: number } | null>(null)
 
   const setView = (v: string) => {
     const next = new URLSearchParams(params)
     next.delete('plate')
+    next.delete('focus')
     if (v === 'parked') next.set('view', 'parked')
     else next.delete('view')
     setParams(next, { replace: true })
   }
-  const requestExit = (plate: string) => setExitRequest({ plate, nonce: Date.now() })
+  const requestExit = (plate: string) => exitSearch.current?.find(plate)
 
   return (
     <div className="space-y-6">
@@ -75,7 +77,7 @@ function GateParkingMap() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          <ExitSearch request={exitRequest} onExited={(t) => setChanged({ slot: t.slot_number, nonce: Date.now() })} />
+          <ExitSearch autoFocus={params.get('focus') === 'plate'} ref={exitSearch} onExited={(t) => setChanged({ slot: t.slot_number, nonce: Date.now() })} />
         </div>
 
         {view === 'map' ? (

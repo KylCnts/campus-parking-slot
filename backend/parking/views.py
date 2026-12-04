@@ -22,7 +22,6 @@ from .models import (
     ActivityLog,
     AuditLog,
     Category,
-    IncidentReport,
     Notification,
     ParkingArea,
     ParkingEvent,
@@ -45,7 +44,6 @@ from .scheduling import (
 from .serializers import (
     ActivityLogSerializer,
     AuditLogSerializer,
-    IncidentReportSerializer,
     NotificationSerializer,
     ParkingAreaSerializer,
     ParkingSettingsSerializer,
@@ -62,7 +60,6 @@ from .services import (
     category_stats,
     log_activity,
     notify,
-    notify_roles,
 )
 
 User = get_user_model()
@@ -486,44 +483,16 @@ class ParkingTransactionViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=True, methods=["post"], permission_classes=[IsAdmin])
     def cancel(self, request, pk=None):
-        """Admin correction for an incorrect active record."""
-        reason = " ".join(str(request.data.get("remarks", "Cancelled by administrator")).split())[:500]
+        """Admin correction for an incorrect active record. The reason is kept on the record and in the audit trail."""
+        reason = " ".join(str(request.data.get("reason", "")).split())[:500]
+        if len(reason) < 5:
+            raise ValidationError({"reason": "Enter why this record is being cancelled (at least 5 characters)."})
         return self._close(request, pk, ParkingTransaction.Status.CANCELLED, "TXN_CANCEL", "transaction cancelled", ParkingTransaction.ReleaseType.CANCELLED, reason)
 
 
 # ---------------------------------------------------------------------------
-# Incident reports, notifications, logs, settings
+# Notifications, logs, settings
 # ---------------------------------------------------------------------------
-class IncidentReportViewSet(
-    mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet
-):
-    permission_classes = [IsAdmin]
-    serializer_class = IncidentReportSerializer
-    filterset_fields = ["status", "kind"]
-    search_fields = ["subject", "description", "plate_number"]
-    http_method_names = ["get", "post", "patch"]
-
-    def get_queryset(self):
-        qs = IncidentReport.objects.select_related("reported_by", "resolved_by", "space")
-        return qs if self.request.user.is_admin else qs.filter(reported_by=self.request.user)
-
-    def perform_create(self, s):
-        r = s.save(reported_by=self.request.user)
-        log_activity(self.request.user, "REPORT_CREATE", f"Reported: {r.subject}", self.request)
-        notify_roles([User.Role.ADMIN], "New parking record report", f"{self.request.user.full_name}: {r.subject}", Notification.Level.ALERT, "/incident-reports")
-
-    def perform_update(self, s):
-        if not self.request.user.is_admin:
-            raise PermissionDenied("Only administrators can update reports.")
-        extra = {}
-        if s.validated_data.get("status") in (IncidentReport.Status.RESOLVED, IncidentReport.Status.DISMISSED):
-            extra = {"resolved_by": self.request.user, "resolved_at": timezone.now()}
-        r = s.save(**extra)
-        log_activity(self.request.user, "REPORT_UPDATE", f"Report #{r.pk} set to {r.status}.", self.request)
-        if r.reported_by:
-            notify(r.reported_by, f"Report #{r.pk} {r.get_status_display().lower()}", r.admin_response or r.subject, link="/incident-reports")
-
-
 class NotificationViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     serializer_class = NotificationSerializer
     filterset_fields = ["is_read"]
@@ -623,7 +592,6 @@ def dashboard_summary(request):
             "exits": ParkingTransaction.objects.filter(exit_time__date=today, status=ParkingTransaction.Status.COMPLETED).count(),
         }
         data["pending_verifications"] = AccountVerification.objects.filter(status=AccountVerification.Status.PENDING).count()
-        data["open_reports"] = IncidentReport.objects.filter(status__in=["OPEN", "IN_REVIEW"]).count()
         data["registered_vehicles"] = Vehicle.objects.count()
         data["upcoming_events"] = ParkingEvent.objects.filter(
             status=ParkingEvent.Status.PUBLISHED, ends_at__gt=timezone.now()
@@ -862,7 +830,6 @@ def meta(request):
             "slot_types": [{"value": v, "label": l} for v, l in ParkingSpace.SlotType.choices],
             "vehicle_types": [{"value": v, "label": l} for v, l in Vehicle.VehicleType.choices],
             "roles": [{"value": v, "label": l} for v, l in User.Role.choices],
-            "report_kinds": [{"value": v, "label": l} for v, l in IncidentReport.Kind.choices],
             "courses": COURSES,
             "vehicle_colors": [{"value": name, "label": name, "swatch": swatch} for name, swatch in VEHICLE_COLORS],
         }

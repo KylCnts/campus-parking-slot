@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Clock, Download, LogIn, LogOut, Printer, Timer, Car } from 'lucide-react'
-import { ChartCard, EntriesExitsChart, shortDate } from '@/components/charts'
+import { ChartCard, EntriesExitsChart } from '@/components/charts'
 import { CategoryBadge, EmptyState, PageHeader, StatCard, StatusBadge } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,7 +9,7 @@ import { Progress, Skeleton } from '@/components/ui/misc'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useFetch } from '@/lib/hooks'
 import type { Transaction } from '@/lib/types'
-import { downloadCSV, fmtDate, fmtDateTime, fmtDuration, todayISO } from '@/lib/utils'
+import { downloadCSV, fmtDate, fmtDateTime, fmtDuration, shortDate, todayISO } from '@/lib/utils'
 
 interface ReportData {
   period: string

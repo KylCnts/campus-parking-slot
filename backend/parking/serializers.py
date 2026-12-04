@@ -7,7 +7,6 @@ from .models import (
     ActivityLog,
     AuditLog,
     Category,
-    IncidentReport,
     Notification,
     ParkingArea,
     ParkingSettings,
@@ -240,36 +239,6 @@ class VehicleEntrySerializer(serializers.Serializer):
 
     def validate_plate_number(self, v):
         return validate_plate(v)
-
-
-class IncidentReportSerializer(serializers.ModelSerializer):
-    reported_by_name = serializers.CharField(source="reported_by.full_name", read_only=True, default=None)
-    resolved_by_name = serializers.CharField(source="resolved_by.full_name", read_only=True, default=None)
-    slot_number = serializers.CharField(source="space.slot_number", read_only=True, default=None)
-    kind_display = serializers.CharField(source="get_kind_display", read_only=True)
-
-    class Meta:
-        model = IncidentReport
-        fields = [
-            "id",
-            "kind",
-            "kind_display",
-            "subject",
-            "description",
-            "transaction",
-            "space",
-            "slot_number",
-            "plate_number",
-            "status",
-            "admin_response",
-            "reported_by",
-            "reported_by_name",
-            "resolved_by_name",
-            "resolved_at",
-            "created_at",
-            "updated_at",
-        ]
-        read_only_fields = ["reported_by", "resolved_at", "created_at", "updated_at"]
 
 
 class NotificationSerializer(serializers.ModelSerializer):

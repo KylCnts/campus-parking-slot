@@ -274,7 +274,7 @@ export default function UsersPage() {
                     <Badge variant="secondary">{roleLabel(u.role)}</Badge>
                   </TableCell>
                   <TableCell label="Student / Emp. ID">{u.id_number ?? '—'}</TableCell>
-                  <TableCell label="Department" className="max-w-48 truncate">{u.department || '—'}</TableCell>
+                  <TableCell label="Department" className="min-w-36 whitespace-normal">{u.department || '—'}</TableCell>
                   <TableCell label="Plate no." className="font-mono text-xs">{u.plate_number ?? '—'}</TableCell>
                   <TableCell label="Status">
                     <StatusBadge status={u.account_status} />

@@ -266,3 +266,35 @@ class EmailRecipientTests(Base):
         }
         self.assertEqual(api(self.admin).post("/api/events/", body, format="json").status_code, 201)
         self.assertEqual([m.to[0] for m in mail.outbox], ["u1@x.edu"])
+
+
+class CancelRecordTests(Base):
+    """Cancelling an incorrect record needs a reason, kept on the record and in the audit trail."""
+
+    def test_cancel_requires_a_reason(self):
+        txn_id = self.enter(self.faculty_user, self.car_slot).data["id"]
+        for body in ({}, {"reason": "  ok "}, {"remarks": "Cancelled by administrator"}):
+            r = api(self.admin).post(f"/api/transactions/{txn_id}/cancel/", body, format="json")
+            self.assertEqual(r.status_code, 400, body)
+            self.assertIn("reason", r.data)
+        self.assertEqual(ParkingTransaction.objects.get(pk=txn_id).status, "ACTIVE")
+
+    def test_cancel_with_reason_frees_the_space_and_is_audited(self):
+        txn_id = self.enter(self.faculty_user, self.car_slot).data["id"]
+        r = api(self.admin).post(f"/api/transactions/{txn_id}/cancel/", {"reason": "  Wrong   parking space recorded "}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        txn = ParkingTransaction.objects.get(pk=txn_id)
+        self.assertEqual((txn.status, txn.release_type, txn.release_reason), ("CANCELLED", "CANCELLED", "Wrong parking space recorded"))
+        self.car_slot.refresh_from_db()
+        self.assertEqual(self.car_slot.status, "AVAILABLE")
+        entry = AuditLog.objects.get(action="PARKING_RECORD_CANCELLED")
+        self.assertEqual(entry.reason, "Wrong parking space recorded")
+
+    def test_only_administrators_can_cancel(self):
+        txn_id = self.enter(self.faculty_user, self.car_slot).data["id"]
+        r = api(self.faculty_user).post(f"/api/transactions/{txn_id}/cancel/", {"reason": "Not my vehicle"}, format="json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_record_reports_are_gone(self):
+        self.assertEqual(api(self.admin).get("/api/incident-reports/").status_code, 404)
+        self.assertNotIn("open_reports", api(self.admin).get("/api/dashboard/summary/").data)

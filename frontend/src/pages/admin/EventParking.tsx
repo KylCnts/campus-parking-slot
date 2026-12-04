@@ -139,7 +139,7 @@ function EventForm({ event, onDone, onCancel }: { event: ParkingEvent | null; on
           </div>
         </CardHeader>
         <CardContent>
-          {map.data ? <ParkingMap2D spaces={spaces} onSlotClick={toggle} selectedIds={selected} isDimmed={(s) => selected.size > 0 && !selected.has(s.id)} /> : <Skeleton className="h-96" />}
+          {map.data ? <ParkingMap2D picker spaces={spaces} onSlotClick={toggle} selectedIds={selected} isDimmed={(s) => selected.size > 0 && !selected.has(s.id)} /> : <Skeleton className="h-96" />}
         </CardContent>
       </Card>
 

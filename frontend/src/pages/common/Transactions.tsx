@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Ban, Download, Loader2, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
-import { CategoryBadge, ConfirmDialog, EmptyState, LoadingRow, PageHeader, Pagination, SearchInput, StatusBadge } from '@/components/shared'
+import { CategoryBadge, EmptyState, LoadingRow, PageHeader, Pagination, SearchInput, StatusBadge } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -54,6 +54,68 @@ function ReleaseDialog({ txn, onClose, onDone }: { txn: Transaction; onClose: ()
   )
 }
 
+/** Common reasons a record is wrong; one tap fills the reason, which can still be edited. */
+const CANCEL_REASONS = ['Wrong vehicle recorded', 'Wrong parking space recorded', 'Duplicate record', 'Recorded by mistake']
+
+/** Cancel an incorrect record. The reason is required: it is saved on the record and in the audit trail. */
+function CancelDialog({ txn, onClose, onDone }: { txn: Transaction; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ref = `TXN-${String(txn.id).padStart(6, '0')}`
+  const valid = reason.trim().length >= 5
+  const submit = async () => {
+    setBusy(true)
+    try {
+      await api.post(`/transactions/${txn.id}/cancel/`, { reason: reason.trim() })
+      toast.success(`${ref} cancelled. ${txn.slot_number} is now available.`)
+      onDone()
+    } catch (err) {
+      toast.error(apiError(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Cancel {ref}?</DialogTitle>
+          <DialogDescription>
+            Use this to correct an incorrect record for {txn.plate_number} in {txn.slot_number}. The record is marked CANCELLED and the space is freed.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-wrap gap-1.5" aria-label="Common reasons">
+          {CANCEL_REASONS.map((r) => (
+            <Button key={r} type="button" variant={reason === r ? 'secondary' : 'outline'} size="sm" className="h-auto min-h-8 py-1 whitespace-normal" onClick={() => setReason(r)}>
+              {r}
+            </Button>
+          ))}
+        </div>
+        <Field label="Reason" hint="Saved on the record and in the audit trail.">
+          <Textarea rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this record wrong?" />
+        </Field>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Back</Button>
+          <Button variant="destructive" disabled={busy || !valid} onClick={submit}>
+            {busy && <Loader2 className="animate-spin" />} Cancel record
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** A column header that sorts the table; the arrow shows the current direction. */
+function SortHead({ field, ordering, onSort, children }: { field: string; ordering: string; onSort: (field: string) => void; children: React.ReactNode }) {
+  return (
+    <TableHead>
+      <button className="hover:text-foreground inline-flex cursor-pointer items-center gap-1 uppercase" onClick={() => onSort(field)}>
+        {children}
+        {ordering === field ? <ArrowUp className="size-3" /> : ordering === `-${field}` ? <ArrowDown className="size-3" /> : null}
+      </button>
+    </TableHead>
+  )
+}
+
 export default function Transactions() {
   const { user } = useAuth()
   const isAdmin = user?.role === 'ADMIN'
@@ -75,14 +137,6 @@ export default function Transactions() {
     setOrdering((o) => (o === field ? `-${field}` : o === `-${field}` ? field : `-${field}`))
     setPage(1)
   }
-  const SortHead = ({ field, children }: { field: string; children: React.ReactNode }) => (
-    <TableHead>
-      <button className="hover:text-foreground inline-flex cursor-pointer items-center gap-1 uppercase" onClick={() => sortBy(field)}>
-        {children}
-        {ordering === field ? <ArrowUp className="size-3" /> : ordering === `-${field}` ? <ArrowDown className="size-3" /> : null}
-      </button>
-    </TableHead>
-  )
   const reset = (fn: (v: string) => void) => (v: string) => {
     fn(v)
     setPage(1)
@@ -155,16 +209,16 @@ export default function Transactions() {
         <Table stack>
           <TableHeader>
             <TableRow>
-              <SortHead field="id">Txn ID</SortHead>
-              <SortHead field="vehicle__plate_number">Plate</SortHead>
+              <SortHead ordering={ordering} onSort={sortBy} field="id">Txn ID</SortHead>
+              <SortHead ordering={ordering} onSort={sortBy} field="vehicle__plate_number">Plate</SortHead>
               <TableHead>Owner</TableHead>
               <TableHead>Category</TableHead>
-              <SortHead field="space__slot_number">Space</SortHead>
-              <SortHead field="entry_time">Entry</SortHead>
-              <SortHead field="exit_time">Exit</SortHead>
+              <SortHead ordering={ordering} onSort={sortBy} field="space__slot_number">Space</SortHead>
+              <SortHead ordering={ordering} onSort={sortBy} field="entry_time">Entry</SortHead>
+              <SortHead ordering={ordering} onSort={sortBy} field="exit_time">Exit</SortHead>
               <TableHead>Est. departure</TableHead>
               <TableHead>Duration</TableHead>
-              <SortHead field="status">Status</SortHead>
+              <SortHead ordering={ordering} onSort={sortBy} field="status">Status</SortHead>
               <TableHead>Recorded by</TableHead>
               {isAdmin && <TableHead />}
             </TableRow>
@@ -220,23 +274,7 @@ export default function Transactions() {
         </div>
       </Card>
       {releasing && <ReleaseDialog txn={releasing} onClose={() => setReleasing(null)} onDone={() => { setReleasing(null); list.reload() }} />}
-      <ConfirmDialog
-        open={!!cancelling}
-        onOpenChange={(o) => !o && setCancelling(null)}
-        title={`Cancel TXN-${String(cancelling?.id ?? 0).padStart(6, '0')}?`}
-        description="Use this to correct an incorrect record. The transaction will be marked CANCELLED and the space freed."
-        destructive
-        confirmLabel="Cancel transaction"
-        onConfirm={async () => {
-          try {
-            await api.post(`/transactions/${cancelling!.id}/cancel/`, { remarks: 'Cancelled by administrator' })
-            toast.success('Transaction cancelled.')
-            list.reload()
-          } catch (err) {
-            toast.error(apiError(err))
-          }
-        }}
-      />
+      {cancelling && <CancelDialog txn={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); list.reload() }} />}
     </div>
   )
 }

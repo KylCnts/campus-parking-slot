@@ -39,7 +39,7 @@ function cacheUser(user: User | null) {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => !!tokens.refresh)
 
   const refreshUser = useCallback(async () => {
     const { data } = await api.get<User>('/auth/me/')
@@ -53,17 +53,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null
       })
     })
-    if (!tokens.refresh) {
-      setLoading(false)
-      return
-    }
-    refreshUser()
+    if (!tokens.refresh) return
+    api
+      .get<User>('/auth/me/')
+      .then(({ data }) => setUser(data))
       .catch((e) => {
         if (e.response?.status === 401) tokens.clear()
         else if (!e.response) setUser(cachedUser()) // offline: open with the last known profile
       })
       .finally(() => setLoading(false))
-  }, [refreshUser])
+  }, [])
 
   // Keep the cached profile in step with the session.
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { GraduationCap, Hourglass, ImageUp, Loader2, Presentation } from 'lucide-react'
 import { toast } from 'sonner'
@@ -55,23 +55,27 @@ export default function Register() {
   const [preview, setPreview] = useState('')
   const [submitted, setSubmitted] = useState(false)
 
-  useEffect(() => {
-    if (!schoolId) return setPreview('')
-    const url = URL.createObjectURL(schoolId)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [schoolId])
+  const previewUrl = useRef('')
+  const chooseSchoolId = (file: File | null) => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    previewUrl.current = file ? URL.createObjectURL(file) : ''
+    setSchoolId(file)
+    setPreview(previewUrl.current)
+  }
+  useEffect(() => () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+  }, [])
 
   const pickSchoolId = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null
-    setSchoolId(null)
+    chooseSchoolId(null)
     if (!file) return
     let problem = ''
     if (!/\.(jpe?g|png)$/i.test(file.name) || !['image/jpeg', 'image/png'].includes(file.type)) problem = 'Upload a JPG, JPEG, or PNG image.'
     else if (file.size > 5 * 1024 * 1024) problem = 'The image must be 5 MB or smaller.'
     setErrors((prev) => ({ ...prev, school_id: problem }))
     if (problem) e.target.value = ''
-    else setSchoolId(file)
+    else chooseSchoolId(file)
   }
 
   if (type !== 'student' && type !== 'faculty') return <Navigate to="/register/student" replace />

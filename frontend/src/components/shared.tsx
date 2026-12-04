@@ -165,6 +165,8 @@ export function Pagination({ page, count, pageSize, onPage }: { page: number; co
   const pages = Math.max(1, Math.ceil(count / pageSize))
   const from = count ? (page - 1) * pageSize + 1 : 0
   const to = Math.min(page * pageSize, count)
+  // An empty list already shows its empty message; "0–0 of 0 · 1 / 1" adds nothing.
+  if (!count) return null
   return (
     <div className="no-print flex flex-wrap items-center justify-between gap-2 border-t px-4 pt-4 text-sm">
       <span className="text-muted-foreground">

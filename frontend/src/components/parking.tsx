@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress, Skeleton } from '@/components/ui/misc'
@@ -100,22 +99,4 @@ export function ParkingAreasCard({ areas }: { areas?: ParkingArea[] }) {
       </CardContent>
     </Card>
   )
-}
-
-export function useFlash() {
-  const [flash, setFlash] = useState<Set<string>>(new Set())
-  const trigger = (slot?: string) => {
-    if (!slot) return
-    setFlash((f) => new Set(f).add(slot))
-    setTimeout(
-      () =>
-        setFlash((f) => {
-          const n = new Set(f)
-          n.delete(slot)
-          return n
-        }),
-      1200,
-    )
-  }
-  return [flash, trigger] as const
 }

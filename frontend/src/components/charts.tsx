@@ -1,9 +1,23 @@
 import type { ReactNode } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { BarChart3 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 const axis = { stroke: 'var(--muted-foreground)', fontSize: 11, tickLine: false, axisLine: false } as const
 const grid = <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+
+/** True when no row has any entry or exit, so an empty chart (bare axes) is replaced by a short message. */
+const noActivity = (data: Record<string, unknown>[]) => data.every((d) => !Number(d.entries) && !Number(d.exits))
+
+function NoActivity({ height }: { height: number }) {
+  return (
+    <div style={{ height }} className="text-muted-foreground flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-center text-sm">
+      <BarChart3 className="size-6 opacity-60" aria-hidden />
+      <p className="font-medium">No vehicle entries or exits yet</p>
+      <p className="max-w-64 text-xs">The chart fills in as the gate records vehicles.</p>
+    </div>
+  )
+}
 const tooltipStyle = {
   contentStyle: {
     background: 'var(--popover)',
@@ -36,6 +50,7 @@ export function ChartCard({ title, description, children, action, className }: {
 
 /** Entries vs exits per period - grouped thin bars, two categorical series. */
 export function EntriesExitsChart({ data, xKey, height = 260, tickFormat }: { data: Record<string, unknown>[]; xKey: string; height?: number; tickFormat?: (v: string) => string }) {
+  if (noActivity(data)) return <NoActivity height={height} />
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} barGap={2} barCategoryGap="25%" margin={{ top: 8, right: 4, left: -16, bottom: 0 }}>
@@ -53,6 +68,7 @@ export function EntriesExitsChart({ data, xKey, height = 260, tickFormat }: { da
 
 /** Trend line (area) for entries/exits over time. */
 export function TrendChart({ data, xKey, height = 260 }: { data: Record<string, unknown>[]; xKey: string; height?: number }) {
+  if (noActivity(data)) return <NoActivity height={height} />
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -99,9 +115,4 @@ export function SingleBarChart({ data, xKey, yKey, name, height = 220 }: { data:
       </BarChart>
     </ResponsiveContainer>
   )
-}
-
-export function shortDate(v: string) {
-  const d = new Date(v + 'T00:00:00')
-  return isNaN(d.getTime()) ? v : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }

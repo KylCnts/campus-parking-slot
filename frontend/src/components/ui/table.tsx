@@ -1,14 +1,54 @@
 import * as React from 'react'
 import { cn } from '@/lib/utils'
 
+const PHONE = '(max-width: 767.98px)'
+const LAPTOP = '(min-width: 1280px)'
+
 /**
- * `stack` turns each row into a labelled card on phones (below 768px) instead of a wide scrolling table.
- * Give each cell a `label` so the value keeps its column name in the stacked layout.
+ * Switches a `stack` table to cards on phones, and on tablets whenever its columns do not fit, so no column is hidden
+ * off to the side on a touch screen. Laptops and desktops keep the normal table, scrolling sideways if it is wider.
+ * It measures the table's natural width with the card layout briefly removed: all within one frame, so nothing flickers.
+ */
+function useFitsOrStacks(enabled: boolean) {
+  const wrapRef = React.useRef<HTMLDivElement>(null)
+  const tableRef = React.useRef<HTMLTableElement>(null)
+  const [stacked, setStacked] = React.useState(() => enabled && typeof window !== 'undefined' && window.matchMedia(PHONE).matches)
+
+  React.useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    const table = tableRef.current
+    if (!enabled || !wrap || !table) return
+    const check = () => {
+      const had = table.classList.contains('table-stacked')
+      if (had) table.classList.remove('table-stacked')
+      const overflows = table.scrollWidth > wrap.clientWidth + 1
+      if (had) table.classList.add('table-stacked')
+      setStacked(window.matchMedia(PHONE).matches || (overflows && !window.matchMedia(LAPTOP).matches))
+    }
+    check()
+    const resize = new ResizeObserver(check)
+    resize.observe(wrap)
+    // New rows (loading, paging, filtering) can change the width the columns need.
+    const rows = new MutationObserver(check)
+    rows.observe(table, { childList: true, subtree: true, characterData: true })
+    return () => {
+      resize.disconnect()
+      rows.disconnect()
+    }
+  }, [enabled])
+
+  return { wrapRef, tableRef, stacked }
+}
+
+/**
+ * `stack` shows each row as a labelled card on phones, and on tablets when the table does not fit.
+ * Give each cell a `label` so the value keeps its column name in the card layout.
  */
 export function Table({ className, stack, ...props }: React.ComponentProps<'table'> & { stack?: boolean }) {
+  const { wrapRef, tableRef, stacked } = useFitsOrStacks(!!stack)
   return (
-    <div className="relative w-full overflow-x-auto">
-      <table className={cn('w-full caption-bottom text-sm', stack && 'table-stack', className)} {...props} />
+    <div ref={wrapRef} className={cn('relative w-full overflow-x-auto', stack && 'table-wrap')}>
+      <table ref={tableRef} className={cn('w-full caption-bottom text-sm', stacked && 'table-stacked', className)} {...props} />
     </div>
   )
 }

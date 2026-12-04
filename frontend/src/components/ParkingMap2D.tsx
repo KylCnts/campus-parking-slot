@@ -3,14 +3,10 @@ import { LayoutGrid, Map as MapIcon, Minus, Plus, RotateCcw } from 'lucide-react
 import { Button } from '@/components/ui/button'
 import type { MapSpace, SpaceStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { STATUS_META } from './map-status'
 
 /** Top-down landscape site plan traced from the campus reference drawing (SVG units: 1800 x 1400). */
 
-export const STATUS_META: Record<SpaceStatus, { label: string; fill: string; ink: string }> = {
-  AVAILABLE: { label: 'Available', fill: 'var(--slot-available)', ink: '#ffffff' },
-  OCCUPIED: { label: 'Occupied', fill: 'var(--slot-occupied)', ink: '#ffffff' },
-  EVENT_RESERVED: { label: 'Reserved for Event', fill: 'var(--slot-event)', ink: '#ffffff' },
-}
 const SHORT_STATUS: Record<SpaceStatus, string> = { AVAILABLE: 'AVAILABLE', OCCUPIED: 'OCCUPIED', EVENT_RESERVED: 'EVENT' }
 
 function Label({ x, y, children, size = 20, rotate, weight = 700, spacing = 1.5, color = 'var(--map-label)' }: { x: number; y: number; children: ReactNode; size?: number; rotate?: number; weight?: number; spacing?: number; color?: string }) {
@@ -218,12 +214,15 @@ function SlotList({ spaces, onSlotClick, selectedIds, isDimmed, flashSlots }: { 
 type MapView = 'map' | 'list'
 const VIEW_KEY = 'cp_map_view'
 
-function readView(): MapView {
+/** The last view the person chose; with no choice yet, `phoneList` opens the list on phones (big tap targets). */
+function readView(key: string, phoneList: boolean): MapView {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'map'
+    const saved = localStorage.getItem(key)
+    if (saved === 'list' || saved === 'map') return saved
   } catch {
-    return 'map'
+    /* storage blocked: fall through to the default */
   }
+  return phoneList && window.matchMedia('(max-width: 639.98px)').matches ? 'list' : 'map'
 }
 
 export default function ParkingMap2D({
@@ -232,19 +231,23 @@ export default function ParkingMap2D({
   selectedIds,
   isDimmed,
   flashSlots,
+  picker = false,
 }: {
   spaces: MapSpace[]
   onSlotClick: (s: MapSpace) => void
   selectedIds?: Set<number>
   isDimmed?: (s: MapSpace) => boolean
   flashSlots?: Set<string>
+  /** Used to pick many slots (event form): remembers its own view and opens as a list on phones. */
+  picker?: boolean
 }) {
+  const viewKey = picker ? `${VIEW_KEY}_picker` : VIEW_KEY
   const [zoom, setZoom] = useState(1)
-  const [view, setViewState] = useState<MapView>(readView)
+  const [view, setViewState] = useState<MapView>(() => readView(viewKey, picker))
   const setView = (v: MapView) => {
     setViewState(v)
     try {
-      localStorage.setItem(VIEW_KEY, v)
+      localStorage.setItem(viewKey, v)
     } catch {
       /* the choice is only a convenience */
     }

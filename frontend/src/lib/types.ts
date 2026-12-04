@@ -153,25 +153,6 @@ export interface AvailabilitySummary {
   timestamp: string
 }
 
-export interface IncidentReport {
-  id: number
-  kind: string
-  kind_display: string
-  subject: string
-  description: string
-  transaction: number | null
-  space: number | null
-  slot_number: string | null
-  plate_number: string
-  status: 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'DISMISSED'
-  admin_response: string
-  reported_by: number | null
-  reported_by_name: string | null
-  resolved_by_name: string | null
-  resolved_at: string | null
-  created_at: string
-}
-
 export interface Notification {
   id: number
   title: string
@@ -333,7 +314,6 @@ export interface Meta {
   slot_types: Option[]
   vehicle_types: Option[]
   roles: Option[]
-  report_kinds: Option[]
   courses: string[]
   vehicle_colors: ColorOption[]
 }

@@ -12,8 +12,8 @@ import type { Paginated, ParkingSession } from '@/lib/types'
 import { fmtDateTime, fmtDuration, fmtTime } from '@/lib/utils'
 
 function CurrentSession({ session }: { session: ParkingSession }) {
-  useTick(30000)
-  const remaining = session.estimated_departure ? (new Date(session.estimated_departure).getTime() - Date.now()) / 60000 : null
+  const now = useTick(30000)
+  const remaining = session.estimated_departure ? (new Date(session.estimated_departure).getTime() - now) / 60000 : null
 
   const tiles: [string, string, string?][] = [
     ['Parking area', session.area_name],
@@ -105,7 +105,7 @@ export default function MyParking() {
           </TableBody>
         </Table>
         {history.data && !history.data.results.length && <EmptyState title="No parking activity yet" />}
-        <div className="pb-4"><Pagination page={page} count={history.data?.count ?? 0} pageSize={10} onPage={setPage} /></div>
+        <div className="pb-4 empty:hidden"><Pagination page={page} count={history.data?.count ?? 0} pageSize={10} onPage={setPage} /></div>
       </Card>
     </div>
   )

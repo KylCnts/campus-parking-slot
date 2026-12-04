@@ -29,7 +29,6 @@ const MyVehicle = lazy(() => import('@/pages/user/MyVehicle'))
 const UserDashboard = lazy(() => import('@/pages/user/UserDashboard'))
 
 const AccountSettings = lazy(() => import('@/pages/common/AccountSettings'))
-const IncidentReports = lazy(() => import('@/pages/common/IncidentReports'))
 const NotFound = lazy(() => import('@/pages/common/NotFound'))
 const Notifications = lazy(() => import('@/pages/common/Notifications'))
 const ParkingMap = lazy(() => import('@/pages/common/ParkingMap'))
@@ -117,7 +116,6 @@ export default function App() {
             <Route path="/reports" element={only(ADMIN, <Reports />)} />
             <Route path="/settings" element={only(ADMIN, <SettingsPage />)} />
             <Route path="/transactions" element={only(ADMIN, <Transactions />)} />
-            <Route path="/incident-reports" element={only(ADMIN, <IncidentReports />)} />
   
             <Route path="/my-parking" element={only(MEMBERS, <MyParking />)} />
             <Route path="/my-vehicle" element={only(MEMBERS, <MyVehicle />)} />
@@ -134,11 +132,12 @@ export default function App() {
             <Route path="/audit-trail" element={<MovedTo to="/logs" />} />
             <Route path="/activity-logs" element={<MovedTo to="/logs" set={{ tab: 'activity' }} />} />
             {/*
-              The User Reports feature was removed (concerns now go to the guard at the parking area).
-              Notifications sent before the removal still link here, so these addresses lead somewhere useful.
+              User Reports and Record Reports were removed (concerns go to the guard at the parking area; wrong records
+              are corrected in Transactions). Old notifications and bookmarks still link here, so they open the dashboard.
             */}
             <Route path="/my-reports" element={<Navigate to="/dashboard" replace />} />
-            <Route path="/user-reports" element={<Navigate to="/incident-reports" replace />} />
+            <Route path="/user-reports" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/incident-reports" element={<Navigate to="/dashboard" replace />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

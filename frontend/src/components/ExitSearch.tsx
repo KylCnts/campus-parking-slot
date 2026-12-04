@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react'
 import { ArrowLeft, CheckCircle2, Loader2, LogOut, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { CategoryBadge } from '@/components/shared'
@@ -14,13 +14,25 @@ import { apiError, fmtDateTime, fmtDuration } from '@/lib/utils'
 type LookupResult = { vehicle: Vehicle; active_transaction: Transaction | null }
 const txnRef = (id: number) => `TXN-${String(id).padStart(6, '0')}`
 
+/** Lets the page start a search, e.g. from the Exit button of a parked vehicle. */
+export type ExitSearchHandle = { find: (plate: string) => void }
+
 /**
  * Vehicle exit by plate number. Sits in the top-right corner of the parking map:
  * search a plate, check the active parking record, and record the exit.
- * `request` opens a search from elsewhere on the page (e.g. the parked-vehicles list).
+ * `ref.find(plate)` opens a search from elsewhere on the page (e.g. the parked-vehicles list).
  */
-export default function ExitSearch({ request, onExited }: { request?: { plate: string; nonce: number } | null; onExited?: (txn: Transaction) => void }) {
-  useTick(30000)
+export default function ExitSearch({
+  ref,
+  onExited,
+  autoFocus,
+}: {
+  ref?: Ref<ExitSearchHandle>
+  onExited?: (txn: Transaction) => void
+  /** Ready to type (keyboard open on phones), e.g. when the guard came here to record an exit. */
+  autoFocus?: boolean
+}) {
+  const now = useTick(30000)
   const [plate, setPlate] = useState('')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<LookupResult[] | null>(null)
@@ -56,11 +68,12 @@ export default function ExitSearch({ request, onExited }: { request?: { plate: s
     }
   }
 
-  useEffect(() => {
-    if (!request?.plate) return
-    setPlate(request.plate)
-    search(request.plate)
-  }, [request?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
+  useImperativeHandle(ref, () => ({
+    find: (value: string) => {
+      setPlate(value)
+      search(value)
+    },
+  }))
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -100,6 +113,7 @@ export default function ExitSearch({ request, onExited }: { request?: { plate: s
           className="min-w-0 font-mono uppercase sm:w-52"
           autoComplete="off"
           enterKeyHint="search"
+          autoFocus={autoFocus}
         />
         <Button type="submit" disabled={busy || !plate.trim()} className="shrink-0">
           {busy ? <Loader2 className="animate-spin" /> : <Search />} <span className="max-[380px]:sr-only">Search</span>
@@ -188,7 +202,7 @@ export default function ExitSearch({ request, onExited }: { request?: { plate: s
                     </div>
                     <div className="bg-muted/50 rounded-md p-2.5">
                       <p className="text-muted-foreground text-xs">Parked for</p>
-                      <p className="text-lg font-semibold">{fmtDuration((Date.now() - new Date(t!.entry_time).getTime()) / 60000)}</p>
+                      <p className="text-lg font-semibold">{fmtDuration((now - new Date(t!.entry_time).getTime()) / 60000)}</p>
                       <p className="text-muted-foreground font-mono text-xs">{txnRef(t!.id)}</p>
                     </div>
                   </div>

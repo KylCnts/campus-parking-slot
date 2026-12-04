@@ -66,35 +66,42 @@ export async function forgetPushDevice() {
   }
 }
 
+/** Where this device stands with phone notifications. */
+async function checkDevice(): Promise<PushState> {
+  try {
+    const cfg = await loadConfig()
+    if (!cfg.available) return 'unavailable'
+    if (!supported()) return isIosSafari() && !isStandalone() ? 'needs-install' : 'unsupported'
+    if (Notification.permission === 'denied') return 'denied'
+    if (!(await navigator.serviceWorker.getRegistration())) return 'unsupported'
+    const sub = await currentSubscription()
+    if (sub && Notification.permission === 'granted') {
+      await sendToServer(sub).catch(() => {}) // keep the server in step (another user may have used this device)
+      return 'on'
+    }
+    return 'off'
+  } catch {
+    return 'unavailable'
+  }
+}
+
 export function usePushNotifications() {
   const [state, setState] = useState<PushState>('loading')
   const [busy, setBusy] = useState(false)
 
-  const refresh = useCallback(async () => {
-    try {
-      const cfg = await loadConfig()
-      if (!cfg.available) return setState('unavailable')
-      if (!supported()) return setState(isIosSafari() && !isStandalone() ? 'needs-install' : 'unsupported')
-      if (Notification.permission === 'denied') return setState('denied')
-      if (!(await navigator.serviceWorker.getRegistration())) return setState('unsupported')
-      const sub = await currentSubscription()
-      if (sub && Notification.permission === 'granted') {
-        await sendToServer(sub).catch(() => {}) // keep the server in step (another user may have used this device)
-        return setState('on')
-      }
-      setState('off')
-    } catch {
-      setState('unavailable')
-    }
-  }, [])
+  const refresh = useCallback(() => checkDevice().then(setState), [])
 
   useEffect(() => {
-    refresh()
+    let live = true
+    checkDevice().then((s) => live && setState(s))
     const onMessage = (e: MessageEvent) => {
       if (e.data?.type === 'push-subscription-changed') refresh()
     }
     navigator.serviceWorker?.addEventListener('message', onMessage)
-    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+    return () => {
+      live = false
+      navigator.serviceWorker?.removeEventListener('message', onMessage)
+    }
   }, [refresh])
 
   /** Must run from a tap: browsers only show the permission question after a user action. */

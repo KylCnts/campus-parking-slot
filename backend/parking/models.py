@@ -335,46 +335,6 @@ class EventNotification(models.Model):
         ]
 
 
-class IncidentReport(models.Model):
-    """Security personnel report incorrect parking records to the administrator."""
-
-    class Status(models.TextChoices):
-        OPEN = "OPEN", "Open"
-        IN_REVIEW = "IN_REVIEW", "In Review"
-        RESOLVED = "RESOLVED", "Resolved"
-        DISMISSED = "DISMISSED", "Dismissed"
-
-    class Kind(models.TextChoices):
-        WRONG_SPACE = "WRONG_SPACE", "Vehicle in wrong space"
-        WRONG_RECORD = "WRONG_RECORD", "Incorrect transaction record"
-        MISSING_EXIT = "MISSING_EXIT", "Missing exit record"
-        UNREGISTERED = "UNREGISTERED", "Unregistered vehicle"
-        OTHER = "OTHER", "Other"
-
-    reported_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="incident_reports"
-    )
-    kind = models.CharField(max_length=15, choices=Kind.choices, default=Kind.WRONG_RECORD)
-    subject = models.CharField(max_length=200)
-    description = models.TextField()
-    transaction = models.ForeignKey(
-        ParkingTransaction, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports"
-    )
-    space = models.ForeignKey(ParkingSpace, on_delete=models.SET_NULL, null=True, blank=True, related_name="reports")
-    plate_number = models.CharField(max_length=20, blank=True)
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
-    admin_response = models.TextField(blank=True)
-    resolved_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
-    )
-    resolved_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        ordering = ["-created_at"]
-
-
 class Notification(models.Model):
     class Level(models.TextChoices):
         INFO = "INFO", "Info"
