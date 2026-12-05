@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { CategoryBadge } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/form-controls'
+import { PlateCombobox } from '@/components/PlateCombobox'
 import { VehicleColor } from '@/components/vehicle-color'
 import { api } from '@/lib/api'
 import { useTick } from '@/lib/hooks'
@@ -105,15 +105,29 @@ export default function ExitSearch({
   return (
     <>
       <form onSubmit={submit} role="search" aria-label="Vehicle exit by plate number" className="flex w-full min-w-0 gap-2 sm:w-auto">
-        <Input
+        <PlateCombobox
           value={plate}
-          onChange={(e) => setPlate(e.target.value)}
+          onChange={setPlate}
+          label="Plate number of the vehicle leaving"
           placeholder="Plate number for exit"
-          aria-label="Plate number of the vehicle leaving"
-          className="min-w-0 font-mono uppercase sm:w-52"
-          autoComplete="off"
-          enterKeyHint="search"
           autoFocus={autoFocus}
+          className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+          listClassName="sm:left-auto sm:w-96"
+          onEnter={search}
+          onPick={(m) => {
+            // Straight to the confirmation; Back shows the vehicle's parking details.
+            setQuery(m.vehicle.plate_number)
+            setResults([m])
+            setDone(null)
+            setConfirming(m.active_transaction)
+          }}
+          status={(m) =>
+            m.active_transaction
+              ? { note: `Parked at ${m.active_transaction.slot_number} since ${new Date(m.active_transaction.entry_time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, tone: 'parked' }
+              : { disabled: true, note: 'Not parked right now', tone: 'muted' }
+          }
+          // Only parked vehicles can exit, so they come first.
+          sort={(a, b) => Number(!a.active_transaction) - Number(!b.active_transaction)}
         />
         <Button type="submit" disabled={busy || !plate.trim()} className="shrink-0">
           {busy ? <Loader2 className="animate-spin" /> : <Search />} <span className="max-[380px]:sr-only">Search</span>

@@ -224,8 +224,11 @@ class ParkingEventViewSet(viewsets.ModelViewSet):
 
 
 class EventNotificationSerializer(serializers.ModelSerializer):
-    event_name = serializers.CharField(source="event.name", read_only=True)
-    recipient_name = serializers.CharField(source="recipient.full_name", read_only=True, default=None)
+    event_name = serializers.CharField(source="event.name", read_only=True, default=None)
+    recipient_name = serializers.SerializerMethodField()
+
+    def get_recipient_name(self, obj):
+        return obj.recipient.full_name if obj.recipient else (obj.recipient_label or None)
 
     class Meta:
         model = EventNotification
@@ -242,11 +245,17 @@ class EventNotificationViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAdmin]
     serializer_class = EventNotificationSerializer
     filterset_fields = ["status", "kind", "event"]
-    search_fields = ["recipient_email", "recipient__full_name", "event__name", "subject"]
+    search_fields = ["recipient_email", "recipient__full_name", "recipient_label", "event__name", "subject"]
     ordering_fields = ["created_at", "sent_at", "status"]
 
     def get_queryset(self):
-        return EventNotification.objects.select_related("event", "recipient")
+        qs = EventNotification.objects.select_related("event", "recipient")
+        scope = self.request.query_params.get("scope")
+        if scope == "account":
+            qs = qs.filter(event__isnull=True)
+        elif scope == "event":
+            qs = qs.filter(event__isnull=False)
+        return qs
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)

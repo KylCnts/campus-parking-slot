@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, Input, Label, Select, Switch } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableActionsCell, TableActionsHead, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useLiveRefresh } from '@/context/RealtimeContext'
 import { api } from '@/lib/api'
 import { useDebounced, useFetch, useMeta } from '@/lib/hooks'
@@ -163,50 +163,54 @@ export default function VehiclesPage() {
         <Table stack>
           <TableHeader>
             <TableRow>
-              <TableHead>ID</TableHead>
-              <TableHead>Plate number</TableHead>
+              <TableHead>Vehicle</TableHead>
               <TableHead>Owner</TableHead>
-              <TableHead>Brand / model</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Color</TableHead>
+              <TableHead>Type and color</TableHead>
               <TableHead>Category</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Registered</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="@max-[64rem]:hidden">Registered</TableHead>
+              <TableActionsHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {vehicles.loading && !vehicles.data ? (
-              <LoadingRow cols={10} />
+              <LoadingRow cols={7} />
             ) : (
               vehicles.data?.results.map((v) => (
                 <TableRow key={v.id}>
-                  <TableCell label="ID" className="text-muted-foreground">#{v.id}</TableCell>
-                  <TableCell label="Plate number" className="font-mono font-semibold">{v.plate_number}</TableCell>
+                  <TableCell label="Vehicle" className="py-3">
+                    <div className="max-md:text-right">
+                      <p className="font-mono font-semibold">{v.plate_number}</p>
+                      <p className="text-muted-foreground max-w-48 truncate text-xs" title={v.brand_model || undefined}>{v.brand_model || '—'}</p>
+                    </div>
+                  </TableCell>
                   <TableCell label="Owner">
-                    <div>
-                      <p>{v.owner_display}</p>
+                    <div className="max-md:text-right">
+                      <p className="max-w-52 truncate" title={v.owner_display}>{v.owner_display}</p>
                       <p className="text-muted-foreground text-xs">{v.owner_id_number ?? (v.owner ? '' : 'Gate-registered')}</p>
                     </div>
                   </TableCell>
-                  <TableCell label="Brand / model">{v.brand_model || '—'}</TableCell>
-                  <TableCell label="Type">{v.vehicle_type_display}</TableCell>
-                  <TableCell label="Color"><VehicleColor color={v.color} /></TableCell>
+                  <TableCell label="Type and color">
+                    <div className="grid gap-0.5 max-md:justify-items-end">
+                      <span>{v.vehicle_type_display}</span>
+                      <VehicleColor color={v.color} className="text-muted-foreground text-xs" />
+                    </div>
+                  </TableCell>
                   <TableCell label="Category">
                     <CategoryBadge category={v.category} />
                   </TableCell>
                   <TableCell label="Status">
                     {v.is_parked ? <Badge variant="occupied">Parked</Badge> : v.is_active ? <Badge variant="secondary">Off campus</Badge> : <Badge variant="inactive">Inactive</Badge>}
                   </TableCell>
-                  <TableCell label="Registered" className="text-muted-foreground text-xs">{fmtDate(v.created_at)}</TableCell>
-                  <TableCell className="text-right max-md:justify-end max-md:border-t max-md:pt-2">
+                  <TableCell label="Registered" className="text-muted-foreground text-xs @max-[64rem]:hidden">{fmtDate(v.created_at)}</TableCell>
+                  <TableActionsCell>
                     <Button variant="ghost" size="icon" className="size-8" onClick={() => setEditing(v)} aria-label="Edit">
                       <Pencil />
                     </Button>
                     <Button variant="ghost" size="icon" className="text-destructive size-8" onClick={() => setDeleting(v)} aria-label="Delete">
                       <Trash2 />
                     </Button>
-                  </TableCell>
+                  </TableActionsCell>
                 </TableRow>
               ))
             )}

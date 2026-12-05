@@ -1,7 +1,10 @@
 import re
 
+from django.conf import settings
 from django.contrib.auth import password_validation
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -9,12 +12,22 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from parking.models import Vehicle, normalize_plate
 
 from .constants import COURSES, VEHICLE_COLOR_NAMES
+from .deletion import delete_blocker, has_parking_history
+from .email_codes import check_email_proof, gmail_is_registered
 from .images import clean_school_id
 from .models import AccountVerification, User
+from .validators import clean_gmail, normalize_ph_mobile
 
 BRAND_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .\-/+]{1,99}$")
 PLATE_RE = re.compile(r"^[A-Z0-9][A-Z0-9 \-]{1,18}[A-Z0-9]$")
-PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{6,18}$")
+
+
+def clean_contact_number(value):
+    """Optional Philippine mobile number, stored as +639XXXXXXXXX."""
+    try:
+        return normalize_ph_mobile(value)
+    except DjangoValidationError as e:
+        raise serializers.ValidationError(e.messages)
 
 
 def validate_plate(value):
@@ -85,6 +98,7 @@ class UserSerializer(serializers.ModelSerializer):
             "account_status",
             "status_reason",
             "must_change_password",
+            "is_superuser",
             "created_at",
             "last_login",
             "plate_number",
@@ -101,21 +115,26 @@ class RegisterSerializer(serializers.Serializer):
     role = serializers.ChoiceField(choices=[User.Role.STUDENT, User.Role.FACULTY])
     full_name = serializers.CharField(max_length=150)
     id_number = serializers.CharField(max_length=50)
-    email = serializers.EmailField()
+    email = serializers.CharField(max_length=254)
+    email_proof = serializers.CharField(write_only=True, error_messages={"required": "Verify your Gmail address before registering."})
+    accept_privacy = serializers.BooleanField(write_only=True, required=False, default=False)
     password = serializers.CharField(write_only=True)
     confirm_password = serializers.CharField(write_only=True)
     department = serializers.CharField(max_length=150)
     year_level = serializers.ChoiceField(choices=User.YearLevel.choices, required=False, allow_blank=True)
     school_id = serializers.FileField(write_only=True)
-    contact_number = serializers.CharField(max_length=30)
+    contact_number = serializers.CharField(max_length=30, required=False, allow_blank=True, default="")
     vehicle_type = serializers.ChoiceField(choices=Vehicle.VehicleType.choices)
     vehicle_color = serializers.CharField(max_length=40)
     vehicle_brand_model = serializers.CharField(max_length=100)
     plate_number = serializers.CharField(max_length=20)
 
     def validate_email(self, value):
-        value = value.lower()
-        if User.objects.filter(email__iexact=value).exists():
+        try:
+            value = clean_gmail(value)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(e.messages)
+        if gmail_is_registered(value):
             raise serializers.ValidationError("An account with this email already exists.")
         return value
 
@@ -126,9 +145,7 @@ class RegisterSerializer(serializers.Serializer):
         return value
 
     def validate_contact_number(self, value):
-        if not PHONE_RE.match(value.strip()):
-            raise serializers.ValidationError("Enter a valid contact number.")
-        return value.strip()
+        return clean_contact_number(value)
 
     def validate_plate_number(self, value):
         plate = validate_plate(value)
@@ -153,6 +170,9 @@ class RegisterSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"year_level": "Select your year level."})
             if attrs["vehicle_type"] != Vehicle.VehicleType.MOTORCYCLE:
                 raise serializers.ValidationError({"vehicle_type": "Student assistants may only register motorcycles."})
+        if not attrs.get("accept_privacy"):
+            raise serializers.ValidationError({"accept_privacy": "Read and agree to the Privacy Notice to register."})
+        check_email_proof(attrs["email_proof"], attrs["email"])
         if attrs["password"] != attrs["confirm_password"]:
             raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
         tmp = User(email=attrs["email"], full_name=attrs["full_name"])
@@ -164,6 +184,9 @@ class RegisterSerializer(serializers.Serializer):
 
     @transaction.atomic
     def create(self, data):
+        proof = check_email_proof(data["email_proof"], data["email"], lock=True)
+        proof.used_at = timezone.now()
+        proof.save(update_fields=["used_at"])
         user = User.objects.create_user(
             email=data["email"],
             password=data["password"],
@@ -172,7 +195,10 @@ class RegisterSerializer(serializers.Serializer):
             id_number=data["id_number"],
             department=data["department"].strip(),
             year_level=data.get("year_level", "") if data["role"] == User.Role.STUDENT else "",
-            contact_number=data["contact_number"],
+            contact_number=data.get("contact_number", ""),
+            email_verified_at=proof.verified_at,
+            privacy_accepted_at=timezone.now(),
+            privacy_notice_version=settings.PRIVACY_NOTICE_VERSION,
             account_status=User.AccountStatus.PENDING,
         )
         AccountVerification.objects.create(
@@ -196,6 +222,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
     vehicle_plate = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=20)
     vehicle_color = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=40)
     vehicle_brand_model = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=100)
+    has_parking_history = serializers.SerializerMethodField()
+    delete_blocker = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -219,8 +247,17 @@ class AdminUserSerializer(serializers.ModelSerializer):
             "last_login",
             "vehicles",
             "plate_number",
+            "has_parking_history",
+            "delete_blocker",
         ]
         read_only_fields = ["id", "is_active", "account_status", "status_reason", "created_at", "last_login", "vehicles", "plate_number"]
+
+    def get_has_parking_history(self, obj):
+        return has_parking_history(obj)
+
+    def get_delete_blocker(self, obj):
+        request = self.context.get("request")
+        return delete_blocker(request.user, obj) if request else None
 
     def get_plate_number(self, obj):
         v = next(iter(obj.vehicles.all()), None)
@@ -245,6 +282,9 @@ class AdminUserSerializer(serializers.ModelSerializer):
         if qs.exists():
             raise serializers.ValidationError("This ID is already in use.")
         return value
+
+    def validate_contact_number(self, value):
+        return clean_contact_number(value)
 
     def validate(self, attrs):
         role = attrs.get("role", getattr(self.instance, "role", None))
@@ -310,9 +350,7 @@ class ProfileSerializer(serializers.ModelSerializer):
         return value
 
     def validate_contact_number(self, value):
-        if value and not PHONE_RE.match(value.strip()):
-            raise serializers.ValidationError("Enter a valid contact number.")
-        return value.strip()
+        return clean_contact_number(value)
 
 
 class ChangePasswordSerializer(serializers.Serializer):

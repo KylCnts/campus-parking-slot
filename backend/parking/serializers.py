@@ -150,6 +150,9 @@ class VehicleSerializer(serializers.ModelSerializer):
         read_only_fields = ["created_at", "updated_at"]
 
     def get_is_parked(self, obj):
+        prefetched = getattr(obj, "active_txns", None)  # set by the plate lookup, which loads them in one query
+        if prefetched is not None:
+            return bool(prefetched)
         return obj.transactions.filter(status=ParkingTransaction.Status.ACTIVE).exists()
 
     def validate_plate_number(self, value):

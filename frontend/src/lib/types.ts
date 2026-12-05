@@ -37,6 +37,10 @@ export interface User {
   account_status: AccountStatus
   status_reason: string
   must_change_password?: boolean
+  is_superuser?: boolean
+  /** Admin user list only: why the current admin may not delete this account, or null. */
+  delete_blocker?: string | null
+  has_parking_history?: boolean
   created_at: string
   last_login: string | null
   plate_number: string | null
@@ -229,11 +233,21 @@ export interface ParkingEvent {
 
 export interface EventNotification {
   id: number
-  event: number
-  event_name: string
+  /** null for account notices (suspended, archived, deleted, reinstated, restored) */
+  event: number | null
+  event_name: string | null
   recipient_name: string | null
   recipient_email: string
-  kind: 'PUBLISHED' | 'UPDATED' | 'CANCELLED' | 'REMINDER'
+  kind:
+    | 'PUBLISHED'
+    | 'UPDATED'
+    | 'CANCELLED'
+    | 'REMINDER'
+    | 'ACCOUNT_SUSPENDED'
+    | 'ACCOUNT_ARCHIVED'
+    | 'ACCOUNT_DELETED'
+    | 'ACCOUNT_REINSTATED'
+    | 'ACCOUNT_RESTORED'
   revision: number
   subject: string
   status: 'PENDING' | 'SENT' | 'LOGGED' | 'FAILED'
@@ -248,6 +262,8 @@ export interface Verification {
   user: number | null
   applicant_name: string
   applicant_email: string
+  email_verified_at: string | null
+  contact_number: string | null
   user_type: string
   id_number: string | null
   department: string | null
@@ -316,4 +332,6 @@ export interface Meta {
   roles: Option[]
   courses: string[]
   vehicle_colors: ColorOption[]
+  /** Privacy Notice details set on the server (PRIVACY_CONTROLLER, PRIVACY_CONTACT, PARKING_OFFICE_CONTACT). */
+  privacy?: { controller: string; contact: string; office_contact: string; version: string }
 }

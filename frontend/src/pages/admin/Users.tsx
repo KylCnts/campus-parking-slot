@@ -1,19 +1,23 @@
 import { useState, type FormEvent } from 'react'
-import { Archive, Ban, CircleCheck, Eye, Loader2, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, Ban, CircleCheck, Eye, Loader2, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ConfirmDialog, EmptyState, LoadingRow, Pagination, PasswordInput, SearchInput, SectionHeader, StatusBadge } from '@/components/shared'
+import { DeleteAccountDialog } from '@/components/DeleteAccountDialog'
+import { EmptyState, LoadingRow, Pagination, PasswordInput, SearchInput, SectionHeader, StatusBadge } from '@/components/shared'
+import { PhoneInput } from '@/components/PhoneInput'
 import { VehicleColor, VehicleColorPicker } from '@/components/vehicle-color'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Field, Input, Select, Textarea } from '@/components/ui/form-controls'
 import { Badge } from '@/components/ui/misc'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Table, TableActionsCell, TableActionsHead, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAuth } from '@/context/AuthContext'
 import { api } from '@/lib/api'
 import { useDebounced, useFetch, useMeta } from '@/lib/hooks'
+import { formatPhMobile, phDigitsToApi, phMobileError, toPhDigits } from '@/lib/phone'
 import type { Paginated, Role, User } from '@/lib/types'
-import { apiError, fieldErrors, fmtDate, fmtDateTime } from '@/lib/utils'
+import { apiError, cn, fieldErrors, fmtDate, fmtDateTime } from '@/lib/utils'
 
 const ROLES: { value: Role; label: string }[] = [
   { value: 'STUDENT', label: 'Student Assistant' },
@@ -21,6 +25,17 @@ const ROLES: { value: Role; label: string }[] = [
   { value: 'ADMIN', label: 'Admin / Security Guard' },
 ]
 const roleLabel = (r: Role) => ROLES.find((x) => x.value === r)?.label ?? r
+const VEHICLE_TYPES: Record<string, string> = { CAR: 'Car', MOTORCYCLE: 'Motorcycle', SUV: 'SUV', VAN: 'Van', PICKUP: 'Pickup', OTHER: 'Other' }
+/** Least important column: hidden when the table is narrower than about 64rem; still shown in View details. */
+const HIDE_WHEN_NARROW = '@max-[64rem]:hidden'
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter((p) => /^[A-Za-z]/.test(p))
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
 
 function UserForm({ user, onDone }: { user: User | null; onDone: () => void }) {
   const meta = useMeta()
@@ -30,7 +45,7 @@ function UserForm({ user, onDone }: { user: User | null; onDone: () => void }) {
     role: user?.role ?? ('ADMIN' as Role),
     id_number: user?.id_number ?? '',
     department: user?.department ?? '',
-    contact_number: user?.contact_number ?? '',
+    contact_number: toPhDigits(user?.contact_number),
     password: '',
     vehicle_plate: '',
     vehicle_color: '',
@@ -46,13 +61,16 @@ function UserForm({ user, onDone }: { user: User | null; onDone: () => void }) {
     if (!f.full_name.trim()) errs.full_name = 'Required.'
     if (!/^\S+@\S+\.\S+$/.test(f.email)) errs.email = 'Enter a valid email.'
     if (!user && f.password.length < 8) errs.password = 'At least 8 characters.'
+    const phone = phMobileError(f.contact_number)
+    if (phone) errs.contact_number = phone
     if (!user && f.role === 'STUDENT' && !f.vehicle_color) errs.vehicle_color = 'Select the vehicle color.'
     setErrors(errs)
     if (Object.keys(errs).length) return
     setBusy(true)
     try {
-      const body: Record<string, unknown> = { ...f }
+      const body: Record<string, unknown> = { ...f, contact_number: phDigitsToApi(f.contact_number) }
       if (!f.password) delete body.password
+      if (user && f.contact_number === toPhDigits(user.contact_number)) delete body.contact_number
       if (user || f.role !== 'STUDENT') {
         delete body.vehicle_plate
         delete body.vehicle_color
@@ -105,8 +123,8 @@ function UserForm({ user, onDone }: { user: User | null; onDone: () => void }) {
             <Input value={f.department} onChange={set('department')} />
           )}
         </Field>
-        <Field label="Contact number" error={errors.contact_number}>
-          <Input value={f.contact_number} onChange={set('contact_number')} />
+        <Field label="Mobile number (optional)" htmlFor="user-mobile" error={errors.contact_number}>
+          <PhoneInput id="user-mobile" value={f.contact_number} invalid={!!errors.contact_number} onChange={(digits) => setF({ ...f, contact_number: digits })} />
         </Field>
         <Field label={user ? 'New password (optional)' : 'Password'} error={errors.password}>
           <PasswordInput value={f.password} onChange={set('password')} autoComplete="new-password" />
@@ -136,12 +154,62 @@ function UserForm({ user, onDone }: { user: User | null; onDone: () => void }) {
 }
 
 const STATUS_ACTIONS = {
-  suspend: { title: 'Suspend', needsReason: true, note: 'The user is signed out and cannot access the system until reinstated.' },
-  reinstate: { title: 'Reinstate', needsReason: false, note: 'The user can sign in again.' },
-  archive: { title: 'Archive', needsReason: true, note: 'The account can no longer sign in. Parking history stays available to administrators.' },
-  restore: { title: 'Restore', needsReason: false, note: 'The account can sign in again.' },
+  suspend: { title: 'Suspend', needsReason: true, note: 'The user is signed out and cannot access the system until reinstated. They are emailed with your reason.' },
+  reinstate: { title: 'Reinstate', needsReason: false, note: 'The user can sign in again, and gets an email and a notification saying so.' },
+  archive: { title: 'Archive', needsReason: true, note: 'The account can no longer sign in. Parking history stays available to administrators. The user is emailed with your reason.' },
+  restore: { title: 'Restore', needsReason: false, note: 'The account can sign in again, and the user gets an email and a notification saying so.' },
 }
 type StatusAction = keyof typeof STATUS_ACTIONS
+const ARCHIVABLE: string[] = ['APPROVED', 'SUSPENDED', 'REJECTED']
+
+/** Status changes and Delete, kept behind one menu so the destructive action is never one stray tap away. */
+function RowActions({ user, isMe, onStatus, onDelete }: { user: User; isMe: boolean; onStatus: (a: StatusAction) => void; onDelete: () => void }) {
+  const blocker = user.delete_blocker ?? null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-8" aria-label={`More actions for ${user.full_name}`}>
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        {user.account_status === 'APPROVED' && (
+          <DropdownMenuItem disabled={isMe} onSelect={() => onStatus('suspend')}>
+            <Ban className="text-occupied" /> Suspend
+          </DropdownMenuItem>
+        )}
+        {user.account_status === 'SUSPENDED' && (
+          <DropdownMenuItem onSelect={() => onStatus('reinstate')}>
+            <CircleCheck className="text-available" /> Reinstate
+          </DropdownMenuItem>
+        )}
+        {ARCHIVABLE.includes(user.account_status) && (
+          <DropdownMenuItem disabled={isMe} onSelect={() => onStatus('archive')}>
+            <Archive /> Archive
+          </DropdownMenuItem>
+        )}
+        {user.account_status === 'ARCHIVED' && (
+          <DropdownMenuItem onSelect={() => onStatus('restore')}>
+            <RotateCcw className="text-available" /> Restore
+          </DropdownMenuItem>
+        )}
+        {user.account_status !== 'PENDING' && <DropdownMenuSeparator />}
+        <DropdownMenuItem
+          disabled={!!blocker}
+          onSelect={onDelete}
+          className="text-destructive focus:text-destructive focus:bg-destructive/10 items-start data-[disabled]:opacity-100"
+        >
+          <Trash2 className={blocker ? 'mt-0.5 opacity-50' : 'mt-0.5'} />
+          <span className="grid gap-0.5">
+            <span className={blocker ? 'opacity-50' : undefined}>Delete permanently</span>
+            {/* Shown as text, not a tooltip: disabled menu items get no hover, and phones have none. */}
+            {blocker && <span className="text-muted-foreground text-xs leading-snug">{blocker}</span>}
+          </span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 function StatusDialog({ user, action, onClose, onDone }: { user: User; action: StatusAction; onClose: () => void; onDone: () => void }) {
   const meta = STATUS_ACTIONS[action]
@@ -249,68 +317,74 @@ export default function UsersPage() {
         <Table stack>
           <TableHeader>
             <TableRow>
-              <TableHead>ID</TableHead>
-              <TableHead>Full name</TableHead>
-              <TableHead>Email</TableHead>
+              <TableHead>User</TableHead>
               <TableHead>Role</TableHead>
-              <TableHead>Student / Emp. ID</TableHead>
-              <TableHead>Department</TableHead>
-              <TableHead>Plate no.</TableHead>
+              <TableHead>Vehicle</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Registered</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className={HIDE_WHEN_NARROW}>Registered</TableHead>
+              <TableActionsHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {users.loading && !users.data ? (
-              <LoadingRow cols={10} />
+              <LoadingRow cols={6} />
             ) : (
               users.data?.results.map((u) => (
                 <TableRow key={u.id}>
-                  <TableCell label="ID" className="text-muted-foreground">#{u.id}</TableCell>
-                  <TableCell label="Full name" className="font-medium">{u.full_name}</TableCell>
-                  <TableCell label="Email">{u.email}</TableCell>
-                  <TableCell label="Role">
-                    <Badge variant="secondary">{roleLabel(u.role)}</Badge>
+                  <TableCell label="User" className="py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold max-md:hidden" aria-hidden="true">
+                        {initials(u.full_name)}
+                      </span>
+                      <div className="min-w-0 max-md:text-right">
+                        <button type="button" className="block max-w-56 truncate text-left font-medium hover:underline max-md:ml-auto max-md:text-right" title={u.full_name} onClick={() => setViewing(u)}>
+                          {u.full_name}
+                          {u.id === me?.id && <span className="text-muted-foreground font-normal"> (you)</span>}
+                        </button>
+                        <p className="text-muted-foreground max-w-56 truncate text-xs max-md:ml-auto" title={u.email}>{u.email}</p>
+                      </div>
+                    </div>
                   </TableCell>
-                  <TableCell label="Student / Emp. ID">{u.id_number ?? '—'}</TableCell>
-                  <TableCell label="Department" className="min-w-36 whitespace-normal">{u.department || '—'}</TableCell>
-                  <TableCell label="Plate no." className="font-mono text-xs">{u.plate_number ?? '—'}</TableCell>
+                  <TableCell label="Role">
+                    <div className="grid max-w-52 justify-items-start gap-1 whitespace-normal max-md:justify-items-end max-md:text-right">
+                      <Badge variant="secondary">{roleLabel(u.role)}</Badge>
+                      {(u.id_number || u.department) && (
+                        <p className="text-muted-foreground line-clamp-2 text-xs" title={u.department || undefined}>
+                          {[u.id_number, u.department].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell label="Vehicle">
+                    {u.vehicles[0] ? (
+                      <div className="max-md:text-right">
+                        <p className="font-mono text-xs font-semibold">{u.vehicles[0].plate_number}</p>
+                        <p className="text-muted-foreground max-w-40 truncate text-xs" title={`${VEHICLE_TYPES[u.vehicles[0].vehicle_type] ?? u.vehicles[0].vehicle_type} · ${u.vehicles[0].brand_model}`}>
+                          {[u.vehicles[0].brand_model || VEHICLE_TYPES[u.vehicles[0].vehicle_type], u.vehicles[0].color].filter(Boolean).join(' · ')}
+                        </p>
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                   <TableCell label="Status">
                     <StatusBadge status={u.account_status} />
                   </TableCell>
-                  <TableCell label="Registered" className="text-muted-foreground text-xs">{fmtDate(u.created_at)}</TableCell>
-                  <TableCell className="text-right max-md:justify-end max-md:border-t max-md:pt-2">
+                  <TableCell label="Registered" className={cn('text-muted-foreground text-xs', HIDE_WHEN_NARROW)}>{fmtDate(u.created_at)}</TableCell>
+                  <TableActionsCell>
                     <Button variant="ghost" size="icon" className="size-8" onClick={() => setViewing(u)} aria-label="View">
                       <Eye />
                     </Button>
                     <Button variant="ghost" size="icon" className="size-8" onClick={() => setEditing(u)} aria-label="Edit">
                       <Pencil />
                     </Button>
-                    {u.account_status === 'APPROVED' && (
-                      <Button variant="ghost" size="icon" className="size-8" disabled={u.id === me?.id} title="Suspend" aria-label="Suspend" onClick={() => setStatusChange({ user: u, action: 'suspend' })}>
-                        <Ban className="text-occupied" />
-                      </Button>
-                    )}
-                    {u.account_status === 'SUSPENDED' && (
-                      <Button variant="ghost" size="icon" className="size-8" title="Reinstate" aria-label="Reinstate" onClick={() => setStatusChange({ user: u, action: 'reinstate' })}>
-                        <CircleCheck className="text-available" />
-                      </Button>
-                    )}
-                    {['APPROVED', 'SUSPENDED', 'REJECTED'].includes(u.account_status) && (
-                      <Button variant="ghost" size="icon" className="size-8" disabled={u.id === me?.id} title="Archive" aria-label="Archive" onClick={() => setStatusChange({ user: u, action: 'archive' })}>
-                        <Archive />
-                      </Button>
-                    )}
-                    {u.account_status === 'ARCHIVED' && (
-                      <Button variant="ghost" size="icon" className="size-8" title="Restore" aria-label="Restore" onClick={() => setStatusChange({ user: u, action: 'restore' })}>
-                        <RotateCcw className="text-available" />
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="icon" className="text-destructive size-8" disabled={u.id === me?.id} onClick={() => setDeleting(u)} aria-label="Delete">
-                      <Trash2 />
-                    </Button>
-                  </TableCell>
+                    <RowActions
+                      user={u}
+                      isMe={u.id === me?.id}
+                      onStatus={(action) => setStatusChange({ user: u, action })}
+                      onDelete={() => setDeleting(u)}
+                    />
+                  </TableActionsCell>
                 </TableRow>
               ))
             )}
@@ -356,7 +430,7 @@ export default function UsersPage() {
                 <dt className="text-muted-foreground">Department</dt>
                 <dd>{viewing.department || '—'}</dd>
                 <dt className="text-muted-foreground">Contact</dt>
-                <dd>{viewing.contact_number || '—'}</dd>
+                <dd>{formatPhMobile(viewing.contact_number) || '—'}</dd>
                 <dt className="text-muted-foreground">Status</dt>
                 <dd>{viewing.account_status}{viewing.status_reason ? ` · ${viewing.status_reason}` : ''}</dd>
                 <dt className="text-muted-foreground">Registered</dt>
@@ -389,23 +463,24 @@ export default function UsersPage() {
       </Dialog>
 
       {statusChange && <StatusDialog user={statusChange.user} action={statusChange.action} onClose={() => setStatusChange(null)} onDone={() => { setStatusChange(null); refresh() }} />}
-      <ConfirmDialog
-        open={!!deleting}
-        onOpenChange={(o) => !o && setDeleting(null)}
-        title={`Delete ${deleting?.full_name}?`}
-        description="This permanently removes the account. Users with parking history should be deactivated instead."
-        destructive
-        confirmLabel="Delete"
-        onConfirm={async () => {
-          try {
-            await api.delete(`/users/${deleting!.id}/`)
-            toast.success('Account deleted.')
+      {deleting && (
+        <DeleteAccountDialog
+          target={{ ...deleting, pending: deleting.account_status === 'PENDING' }}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null)
             refresh()
-          } catch (err) {
-            toast.error(apiError(err))
+          }}
+          onArchiveInstead={
+            ARCHIVABLE.includes(deleting.account_status)
+              ? () => {
+                  setStatusChange({ user: deleting, action: 'archive' })
+                  setDeleting(null)
+                }
+              : undefined
           }
-        }}
-      />
+        />
+      )}
     </div>
   )
 }

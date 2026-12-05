@@ -7,7 +7,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import generics, permissions, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -19,6 +19,10 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from parking.services import audit, close_user_connections, log_activity, notify, notify_roles, snapshot
 
+from . import login_guard
+from .deletion import HEAD_ADMIN_ONLY, delete_account, delete_blocker, history_annotation
+from .notices import Kind as NoticeKind
+from .notices import send_account_notice
 from .models import User
 from .permissions import IsAdmin
 from .serializers import (
@@ -47,8 +51,18 @@ class LoginView(TokenObtainPairView):
     throttle_scope = "login"
 
     def post(self, request, *args, **kwargs):
-        response = super().post(request, *args, **kwargs)
+        email = str(request.data.get("email", ""))[:254]
+        wait = login_guard.locked_for(email)
+        if wait:
+            return Response({"detail": login_guard.lock_message(wait)}, status=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": str(wait)})
+        try:
+            response = super().post(request, *args, **kwargs)
+        except AuthenticationFailed as exc:
+            if exc.get_codes() == "no_active_account":  # wrong email or password (not a pending or suspended account)
+                login_guard.record_failure(email)
+            raise
         if response.status_code == 200:
+            login_guard.clear(email)
             user = User.objects.get(pk=response.data["user"]["id"])
             log_activity(user, "LOGIN", f"{user.full_name} signed in.", request)
         return response
@@ -178,7 +192,7 @@ class UserViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete"]
 
     def get_queryset(self):
-        return User.objects.prefetch_related("vehicles").distinct()
+        return User.objects.prefetch_related("vehicles").annotate(has_parking_history=history_annotation()).distinct()
 
     def perform_create(self, serializer):
         user = serializer.save()
@@ -193,18 +207,28 @@ class UserViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()
-        if user.pk == request.user.pk:
-            return Response({"detail": "You cannot delete your own account."}, status=400)
-        if user.vehicles.filter(transactions__isnull=False).exists():
-            return Response(
-                {"detail": "This user has parking history. Deactivate the account instead of deleting it."},
-                status=400,
-            )
-        email = user.email
-        audit(request, "ACCOUNT_DELETED", user, snapshot(user, USER_FIELDS))
-        user.delete()
-        log_activity(request.user, "USER_DELETE", f"Deleted account {email}.", request)
-        return Response(status=204)
+        blocker = delete_blocker(request.user, user)
+        if blocker:
+            code = status.HTTP_403_FORBIDDEN if blocker == HEAD_ADMIN_ONLY else status.HTTP_400_BAD_REQUEST
+            return Response({"detail": blocker}, status=code)
+        reason = " ".join(str(request.data.get("reason", "")).split())[:500]
+        if len(reason) < 5:
+            raise ValidationError({"reason": "Enter the reason for deleting this account."})
+        notify_user = str(request.data.get("notify", "true")).lower() not in ("false", "0", "no")
+        try:
+            summary = delete_account(request, user.pk, reason, notify_user)
+        except PermissionError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(summary)
+
+    NOTICE_FOR = {
+        "ACCOUNT_SUSPENDED": NoticeKind.ACCOUNT_SUSPENDED,
+        "ACCOUNT_REINSTATED": NoticeKind.ACCOUNT_REINSTATED,
+        "ACCOUNT_ARCHIVED": NoticeKind.ACCOUNT_ARCHIVED,
+        "ACCOUNT_RESTORED": NoticeKind.ACCOUNT_RESTORED,
+    }
 
     def _change_status(self, request, allowed_from, new_status, action_name, reason_required):
         user = self.get_object()
@@ -220,6 +244,7 @@ class UserViewSet(viewsets.ModelViewSet):
             user.account_status = new_status
             user.status_reason = reason
             user.save(update_fields=["account_status", "status_reason", "updated_at"])
+            send_account_notice(user, self.NOTICE_FOR[action_name], reason)
         if new_status != User.AccountStatus.APPROVED:
             revoke_refresh_tokens(user)
             close_user_connections(user.pk)

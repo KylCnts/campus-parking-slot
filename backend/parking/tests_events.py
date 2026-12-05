@@ -145,7 +145,7 @@ class ReservationAndEventTests(TransactionTestCase):
     def test_registration_course_and_brand_model(self):
         c = APIClient()
         body = {
-            "role": "STUDENT", "full_name": "New Student", "id_number": "2026-1", "email": "new@x.edu", "password": PW, "confirm_password": PW,
+            "role": "STUDENT", "full_name": "New Student", "id_number": "2026-1", "email": "new@gmail.com", "password": PW, "confirm_password": PW,
             "department": "Bachelor of Science in Social Work (BSSW)", "contact_number": "09171234567", "vehicle_type": "MOTORCYCLE",
             "vehicle_color": "Red", "vehicle_brand_model": "Honda Click 125i", "plate_number": "NEW 100",
         }
@@ -157,7 +157,7 @@ class ReservationAndEventTests(TransactionTestCase):
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(r.data["department"], body["department"])
         self.assertEqual(r.data["vehicles"][0]["brand_model"], "Honda Click 125i")
-        faculty = {**body, "role": "FACULTY", "id_number": "EMP-9", "email": "fac@x.edu", "department": "College of Business", "vehicle_type": "CAR", "vehicle_brand_model": "Toyota Vios", "plate_number": "FAC 100"}
+        faculty = {**body, "role": "FACULTY", "id_number": "EMP-9", "email": "fac.member@gmail.com", "department": "College of Business", "vehicle_type": "CAR", "vehicle_brand_model": "Toyota Vios", "plate_number": "FAC 100"}
         r = c.post("/api/auth/register/", with_id(faculty), format="multipart")
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(Vehicle.objects.get(plate_number="FAC 100").brand_model, "Toyota Vios")

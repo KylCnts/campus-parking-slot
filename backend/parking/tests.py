@@ -172,7 +172,7 @@ class AuthTests(TransactionTestCase):
             "role": "STUDENT",
             "full_name": "New Student",
             "id_number": "2024-0001",
-            "email": "New@x.edu",
+            "email": "New@gmail.com",
             "password": PW,
             "confirm_password": PW,
             "department": "Bachelor of Science in Information Technology (BSIT)",
@@ -190,24 +190,24 @@ class AuthTests(TransactionTestCase):
         # Security role can't self-register
         self.assertEqual(c.post("/api/auth/register/", with_id({**payload, "role": "SECURITY"}), format="multipart").status_code, 400)
 
-        self.assertEqual(c.post("/api/auth/login/", {"email": "new@x.edu", "password": PW}, format="json").status_code, 401)  # pending
-        approved = User.objects.get(email="new@x.edu")
+        self.assertEqual(c.post("/api/auth/login/", {"email": "new@gmail.com", "password": PW}, format="json").status_code, 401)  # pending
+        approved = User.objects.get(email="new@gmail.com")
         approved.account_status = "APPROVED"
         approved.save()
-        r = c.post("/api/auth/login/", {"email": "new@x.edu", "password": PW}, format="json")
+        r = c.post("/api/auth/login/", {"email": "new@gmail.com", "password": PW}, format="json")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["user"]["role"], "STUDENT")
         r2 = c.post("/api/auth/refresh/", {"refresh": r.data["refresh"]}, format="json")
         self.assertEqual(r2.status_code, 200)
 
-        user = User.objects.get(email="new@x.edu")
+        user = User.objects.get(email="new@gmail.com")
         user.account_status = "SUSPENDED"
         user.save()
-        self.assertEqual(c.post("/api/auth/login/", {"email": "new@x.edu", "password": PW}, format="json").status_code, 401)
+        self.assertEqual(c.post("/api/auth/login/", {"email": "new@gmail.com", "password": PW}, format="json").status_code, 401)
 
     def _payload(self, **over):
         return {
-            "role": "STUDENT", "full_name": "Pat Rivera", "id_number": "2025-0100", "email": "pat@x.edu",
+            "role": "STUDENT", "full_name": "Pat Rivera", "id_number": "2025-0100", "email": "pat@gmail.com",
             "password": PW, "confirm_password": PW, "department": "Bachelor of Science in Accountancy (BSA)", "contact_number": "09171234567",
             "vehicle_type": "MOTORCYCLE", "vehicle_color": "Blue", "vehicle_brand_model": "Yamaha Mio", "plate_number": "PAT 100", **over,
         }
@@ -215,15 +215,15 @@ class AuthTests(TransactionTestCase):
     def test_registration_validation(self):
         c = APIClient()
         self.assertEqual(c.post("/api/auth/register/", with_id(self._payload()), format="multipart").status_code, 201)
-        user = User.objects.get(email="pat@x.edu")
+        user = User.objects.get(email="pat@gmail.com")
         self.assertTrue(user.password.startswith("pbkdf2_sha256$"))
         self.assertNotIn(PW, user.password)
 
-        dup = c.post("/api/auth/register/", with_id(self._payload(id_number="2025-0101", plate_number="PAT 101", email="PAT@x.edu")), format="multipart")
+        dup = c.post("/api/auth/register/", with_id(self._payload(id_number="2025-0101", plate_number="PAT 101", email="PAT@gmail.com")), format="multipart")
         self.assertEqual(dup.status_code, 400)
         self.assertIn("email", dup.data)
 
-        missing = c.post("/api/auth/register/", with_id({"email": "new@x.edu"}), format="multipart")
+        missing = c.post("/api/auth/register/", with_id({"email": "new@gmail.com"}), format="multipart")
         self.assertEqual(missing.status_code, 400)
         for field in ("full_name", "id_number", "password", "plate_number"):
             self.assertIn(field, missing.data)
@@ -236,18 +236,18 @@ class AuthTests(TransactionTestCase):
     def test_login_failures_and_logout(self):
         c = APIClient()
         c.post("/api/auth/register/", with_id(self._payload()), format="multipart")
-        approved = User.objects.get(email="pat@x.edu")
+        approved = User.objects.get(email="pat@gmail.com")
         approved.account_status = "APPROVED"
         approved.save()
-        wrong = c.post("/api/auth/login/", {"email": "pat@x.edu", "password": "wrong-password"}, format="json")
+        wrong = c.post("/api/auth/login/", {"email": "pat@gmail.com", "password": "wrong-password"}, format="json")
         unknown = c.post("/api/auth/login/", {"email": "ghost@x.edu", "password": PW}, format="json")
         self.assertEqual((wrong.status_code, unknown.status_code), (401, 401))
         self.assertEqual(wrong.data["detail"], unknown.data["detail"])  # no account enumeration
 
-        ok = c.post("/api/auth/login/", {"email": "pat@x.edu", "password": PW}, format="json")
+        ok = c.post("/api/auth/login/", {"email": "pat@gmail.com", "password": PW}, format="json")
         self.assertEqual(ok.status_code, 200)
         c.credentials(HTTP_AUTHORIZATION=f"Bearer {ok.data['access']}")
-        self.assertEqual(c.get("/api/auth/me/").data["email"], "pat@x.edu")
+        self.assertEqual(c.get("/api/auth/me/").data["email"], "pat@gmail.com")
         self.assertEqual(c.post("/api/auth/logout/", {"refresh": ok.data["refresh"]}, format="json").status_code, 205)
         c.credentials()
         self.assertEqual(c.post("/api/auth/refresh/", {"refresh": ok.data["refresh"]}, format="json").status_code, 401)

@@ -150,6 +150,25 @@
 .table-wrap {
   container-type: inline-size;
 }
+/* The row-actions column stays pinned to the right edge, so View / Edit / ⋯ are reachable without scrolling. */
+.table-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--card);
+}
+thead .table-actions,
+tr:hover > .table-actions {
+  background: color-mix(in oklab, var(--muted) 40%, var(--card));
+}
+.table-wrap[data-overflow] .table-actions {
+  box-shadow: -12px 0 12px -12px rgb(0 0 0 / 0.25);
+}
+.table-stacked .table-actions {
+  position: static;
+  background: transparent;
+  box-shadow: none;
+}
 @media screen {
   .table-stacked thead {
     display: none;
@@ -250,3 +269,9 @@
 @keyframes map-slot-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 .map-slot-flash { animation: map-slot-pulse 0.5s ease-in-out 2; }
 @media (prefers-reduced-motion: reduce) { .map-slot-flash { animation: none; } }
+
+/* Edge adds its own show-password eye next to ours. */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}

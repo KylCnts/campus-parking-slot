@@ -23,7 +23,10 @@ function useFitsOrStacks(enabled: boolean) {
       if (had) table.classList.remove('table-stacked')
       const overflows = table.scrollWidth > wrap.clientWidth + 1
       if (had) table.classList.add('table-stacked')
-      setStacked(window.matchMedia(PHONE).matches || (overflows && !window.matchMedia(LAPTOP).matches))
+      const stack = window.matchMedia(PHONE).matches || (overflows && !window.matchMedia(LAPTOP).matches)
+      // Lets the pinned Actions column show its edge shadow only while the table actually scrolls sideways.
+      wrap.toggleAttribute('data-overflow', !stack && overflows)
+      setStacked(stack)
     }
     check()
     const resize = new ResizeObserver(check)
@@ -71,4 +74,22 @@ export function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
 }
 export function TableCell({ className, label, ...props }: React.ComponentProps<'td'> & { label?: string }) {
   return <td data-label={label ?? ''} className={cn('px-3 py-2.5 align-middle whitespace-nowrap', className)} {...props} />
+}
+
+/** Header of the row-actions column: pinned to the right edge so the actions never scroll out of reach. */
+export function TableActionsHead({ className, children = 'Actions', ...props }: React.ComponentProps<'th'>) {
+  return (
+    <TableHead className={cn('table-actions text-right', className)} {...props}>
+      {children}
+    </TableHead>
+  )
+}
+
+/** Row-actions cell, pinned with TableActionsHead. In the phone card layout it becomes the card's footer. */
+export function TableActionsCell({ className, children, ...props }: React.ComponentProps<'td'>) {
+  return (
+    <TableCell className={cn('table-actions text-right max-md:justify-end max-md:border-t max-md:pt-2', className)} {...props}>
+      <div className="inline-flex items-center justify-end gap-0.5">{children}</div>
+    </TableCell>
+  )
 }

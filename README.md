@@ -75,7 +75,7 @@ All emails are printed to the Django console by default. To send real email, set
 
 ### Tests
 ```bash
-cd backend && python manage.py test parking
+cd backend && python manage.py test accounts parking
 ```
 
 ## How real-time updates work
@@ -95,6 +95,13 @@ cd backend && python manage.py test parking
 - Administrators manage events under **Event Parking**. Publishing notifies every approved student assistant and faculty member by email and in the notification bell, and the selected slots turn blue on the event day. Changes and cancellations send a new notice. On the event day a **reminder** goes out at the time set under **Settings → Event-day reminder time** (default 7:00 AM), once per event. If the server was asleep at that time, the reminder is sent as soon as it wakes, as long as the event has not ended. Every email is listed under **Email History**.
 - A background task in the Django server expires reservations, releases finished events and sends event-day reminders every 20 seconds. `python manage.py process_parking_schedule` does the same for use with a scheduler.
 
+### Registration: Gmail verification and mobile number
+- Registration starts with the applicant's **Gmail address** (only `@gmail.com`). A 6-digit code is emailed to it, and the rest of the form opens only after the code is entered. Only then does the registration reach the administrator, who still checks the School ID. The review list marks the address as **Verified**.
+- Codes expire after 10 minutes and allow 5 attempts. A new code can be requested once a minute, at most 5 per address and 10 per network per hour. `EMAIL_CODE_DAILY_LIMIT` (default 100) caps codes per 24 hours so the email quota still covers event notices.
+- If the Gmail already has an account, the person sees the same "code sent" screen, and the email tells the owner to sign in or reset the password. The form never reveals who is registered. Gmail ignores periods, so `juan.dc@gmail.com` and `juandc@gmail.com` count as the same address.
+- Codes are stored only as a keyed hash. Without an email provider configured, the code appears in the backend window.
+- The **mobile number is optional** and must be a Philippine mobile number. It is stored as `+639XXXXXXXXX` and shown as `0917 123 4567`. Accounts created by an administrator are not limited to Gmail.
+
 ### Email delivery (Brevo)
 Emails go through Brevo's HTTPS API. SMTP does not work on Render's free tier, which blocks outbound SMTP ports.
 1. Create a free Brevo account (300 emails per day).
@@ -110,6 +117,20 @@ Render puts an idle free backend to sleep, which also pauses the reminder schedu
 1. Generate a secret: `python -c "import secrets; print(secrets.token_urlsafe(32))"`, and set it as `CRON_SECRET` in the Render environment.
 2. On cron-job.org (free), create a job: URL `https://<your-backend>.onrender.com/api/cron/run/`, method POST, every 10 minutes, header `Authorization: Bearer <CRON_SECRET>`.
 3. A successful run answers `{"ok": true, ...}`. Without `CRON_SECRET` the endpoint is turned off (404).
+
+## Security
+
+With `DJANGO_DEBUG` off (the default; only your local `.env` turns it on), the backend:
+- redirects HTTP to HTTPS and sends HSTS, `nosniff`, `X-Frame-Options: DENY`, a Referrer-Policy and a Content-Security-Policy on every API response, with `Cache-Control: no-store` so personal data is not cached;
+- refuses to start with the example `DJANGO_SECRET_KEY`;
+- turns off Django's `/admin/` site (set `DJANGO_ADMIN_ENABLED=True` to keep it).
+
+Sign-in protection: 30 attempts per minute per IP address, and an email address is locked for 15 minutes after 10 wrong passwords (whatever IP they come from). The client IP is read from `X-Forwarded-For` counting `TRUSTED_PROXY_COUNT` entries from the right, which visitors cannot forge. On Render this is 1 automatically. **After deploying, sign in and check Logs & Audit: your entry should show your real public IP** (search "what is my IP"). If it shows a private 10.x address, set `TRUSTED_PROXY_COUNT=2` on Render.
+
+The website's security headers (Content-Security-Policy and others) are in `frontend/vercel.json`. Its `connect-src` allows any `*.onrender.com` backend; replace both `*.onrender.com` entries with your backend's exact host to tighten it.
+
+### Privacy Notice (Data Privacy Act of 2012)
+`/privacy` describes what the system collects and why. Registration requires agreeing to it; the time and the notice version (`PRIVACY_NOTICE_VERSION` in settings) are saved on the account. Set `PRIVACY_CONTROLLER` (the school's name) and `PRIVACY_CONTACT` (its Data Protection Officer) in the Render environment. When the notice changes, update the page and `PRIVACY_NOTICE_VERSION`.
 
 ## Installable app (PWA)
 - The site installs as **CampusPark** on Android, iPhone/iPad and desktop. On Android and in Chrome/Edge, use **Install app** in the user menu or on the sign-in page. On iPhone, the same button shows the Share → Add to Home Screen steps. An app installed on iPhone keeps its own storage, so users sign in once more inside it.

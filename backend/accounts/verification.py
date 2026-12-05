@@ -23,13 +23,15 @@ class VerificationSerializer(serializers.ModelSerializer):
     id_number = serializers.CharField(source="user.id_number", read_only=True, default=None)
     department = serializers.CharField(source="user.department", read_only=True, default=None)
     year_level = serializers.CharField(source="user.year_level", read_only=True, default=None)
+    email_verified_at = serializers.DateTimeField(source="user.email_verified_at", read_only=True, default=None)
+    contact_number = serializers.CharField(source="user.contact_number", read_only=True, default=None)
     has_image = serializers.SerializerMethodField()
     vehicle = serializers.SerializerMethodField()
 
     class Meta:
         model = AccountVerification
         fields = [
-            "id", "user", "applicant_name", "applicant_email", "user_type", "id_number", "department", "year_level",
+            "id", "user", "applicant_name", "applicant_email", "email_verified_at", "contact_number", "user_type", "id_number", "department", "year_level",
             "vehicle", "status", "has_image", "image_deleted_at", "decided_by_name", "decided_at",
             "rejection_reason", "email_status", "submitted_at",
         ]
@@ -94,6 +96,23 @@ class VerificationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
     def _decide(self, request, pk, status, reason=""):
         with transaction.atomic():
             verification = AccountVerification.objects.select_for_update(of=("self",)).select_related("user").get(pk=pk)
+            if verification.status != AccountVerification.Status.PENDING:
+                raise ValidationError({"detail": f"This registration was already {verification.status.lower()}."})
+            user = User.objects.select_for_update().filter(pk=verification.user_id).first()
+            if user is None:
+                # Left behind by an account deleted before this fix: close it and remove the ID photo.
+                verification.status = AccountVerification.Status.REJECTED
+                verification.decided_by = request.user
+                verification.decided_by_name = request.user.full_name
+                verification.decided_at = timezone.now()
+                verification.rejection_reason = "The account was deleted before review."
+                _delete_image(verification)
+                verification.save()
+                audit(request, "REGISTRATION_CLOSED", verification, reason=verification.rejection_reason)
+        if user is None:
+            raise ValidationError({"detail": "This applicant's account no longer exists. The registration was closed and the School ID photo deleted."})
+        with transaction.atomic():
+            verification = AccountVerification.objects.select_for_update(of=("self",)).get(pk=pk)
             if verification.status != AccountVerification.Status.PENDING:
                 raise ValidationError({"detail": f"This registration was already {verification.status.lower()}."})
             user = User.objects.select_for_update().get(pk=verification.user_id)

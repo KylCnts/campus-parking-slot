@@ -297,13 +297,19 @@ class ParkingEvent(models.Model):
 
 
 class EventNotification(models.Model):
-    """History of every event email, one row per recipient and event revision."""
+    """History of every notice email: event notices (one row per recipient and event revision) and account
+    notices (suspended, archived, deleted, reinstated, restored), which have no event. Shown in Email History."""
 
     class Kind(models.TextChoices):
         PUBLISHED = "PUBLISHED", "Event published"
         UPDATED = "UPDATED", "Event updated"
         CANCELLED = "CANCELLED", "Event cancelled"
         REMINDER = "REMINDER", "Event-day reminder"
+        ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED", "Account suspended"
+        ACCOUNT_ARCHIVED = "ACCOUNT_ARCHIVED", "Account archived"
+        ACCOUNT_DELETED = "ACCOUNT_DELETED", "Account deleted"
+        ACCOUNT_REINSTATED = "ACCOUNT_REINSTATED", "Account reinstated"
+        ACCOUNT_RESTORED = "ACCOUNT_RESTORED", "Account restored"
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
@@ -311,12 +317,13 @@ class EventNotification(models.Model):
         LOGGED = "LOGGED", "Console only (not delivered)"
         FAILED = "FAILED", "Failed"
 
-    event = models.ForeignKey(ParkingEvent, on_delete=models.CASCADE, related_name="notifications")
+    event = models.ForeignKey(ParkingEvent, on_delete=models.CASCADE, related_name="notifications", null=True, blank=True)
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="event_notifications"
     )
     recipient_email = models.EmailField()
-    kind = models.CharField(max_length=10, choices=Kind.choices)
+    recipient_label = models.CharField(max_length=150, blank=True)  # the name, kept after an account is deleted
+    kind = models.CharField(max_length=20, choices=Kind.choices)
     revision = models.PositiveIntegerField()
     subject = models.CharField(max_length=255)
     body = models.TextField()

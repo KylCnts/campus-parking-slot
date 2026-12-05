@@ -81,6 +81,11 @@ export default function Login() {
           </Link>
         </p>
         <p className="pt-3 text-xs">Admin / Security Guard accounts are created by an existing administrator.</p>
+        <p className="text-xs">
+          <Link to="/privacy" className="hover:text-foreground underline-offset-4 hover:underline">
+            Privacy Notice
+          </Link>
+        </p>
       </div>
     </AuthShell>
   )

@@ -64,7 +64,11 @@ class User(AbstractUser):
     )
     department = models.CharField("Department / Course", max_length=150, blank=True)
     year_level = models.CharField(max_length=3, choices=YearLevel.choices, blank=True)
-    contact_number = models.CharField(max_length=30, blank=True)
+    contact_number = models.CharField(max_length=30, blank=True)  # optional; stored as +639XXXXXXXXX
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    # Consent to the Privacy Notice at registration (Data Privacy Act of 2012): when, and which version.
+    privacy_accepted_at = models.DateTimeField(null=True, blank=True)
+    privacy_notice_version = models.CharField(max_length=20, blank=True)
     account_status = models.CharField(max_length=10, choices=AccountStatus.choices, default=AccountStatus.PENDING, db_index=True)
     status_reason = models.CharField(max_length=500, blank=True)
     must_change_password = models.BooleanField(default=False)
@@ -122,3 +126,23 @@ class AccountVerification(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user"], condition=Q(status="PENDING"), name="one_pending_verification_per_user"),
         ]
+
+
+class EmailVerificationCode(models.Model):
+    """A 6-digit code emailed to prove that a person registering owns their Gmail inbox.
+
+    Only a keyed hash of the code is stored. A verified code is exchanged for a signed proof that the
+    registration form must carry, and each proof can create one account.
+    """
+
+    email = models.EmailField(db_index=True)
+    code_hash = models.CharField(max_length=64)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]

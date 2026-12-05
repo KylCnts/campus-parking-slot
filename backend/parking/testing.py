@@ -13,8 +13,23 @@ def school_id_png(name="school-id.png"):
     return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
 
 
+def email_proof_for(email):
+    """A valid Gmail verification proof, as the verify-email endpoint would return it."""
+    from django.core.exceptions import ValidationError
+
+    from accounts.email_codes import issue_email_proof
+    from accounts.validators import clean_gmail
+
+    try:
+        return issue_email_proof(clean_gmail(email))
+    except ValidationError:
+        return "not-a-proof"
+
+
 def with_id(payload):
-    return {"year_level": "1ST", "school_id": school_id_png(), **payload}
+    """A registration body with a school ID photo and, for its email, a verified-email proof."""
+    extra = {"email_proof": email_proof_for(payload["email"])} if "email" in payload else {}
+    return {"year_level": "1ST", "school_id": school_id_png(), "accept_privacy": True, **extra, **payload}
 
 
 class _SmtpHandler(socketserver.StreamRequestHandler):

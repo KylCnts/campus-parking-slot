@@ -156,7 +156,7 @@ def deliver_notifications(ids):
     try:
         for n in EventNotification.objects.filter(pk__in=ids).exclude(status=EventNotification.Status.SENT):
             n.attempts += 1
-            if n.recipient_email.lower() not in allowed:
+            if n.event_id is not None and n.recipient_email.lower() not in allowed:
                 n.status = EventNotification.Status.FAILED
                 n.attempts = MAX_EMAIL_ATTEMPTS
                 n.error = "Not sent: this account is no longer eligible for event notices."

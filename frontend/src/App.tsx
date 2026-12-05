@@ -12,6 +12,7 @@ import Login from '@/pages/auth/Login'
 const ForgotPassword = lazy(() => import('@/pages/auth/ForgotPassword'))
 const Register = lazy(() => import('@/pages/auth/Register'))
 const ResetPassword = lazy(() => import('@/pages/auth/ResetPassword'))
+const Privacy = lazy(() => import('@/pages/legal/Privacy'))
 
 const AdminDashboard = lazy(() => import('@/pages/admin/AdminDashboard'))
 const EmailHistory = lazy(() => import('@/pages/admin/EmailHistory'))
@@ -97,6 +98,7 @@ export default function App() {
           <Route path="/register/:type" element={<PublicOnly><Register /></PublicOnly>} />
           <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/privacy" element={<Privacy />} />
   
           <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
             <Route index element={<Navigate to="/dashboard" replace />} />

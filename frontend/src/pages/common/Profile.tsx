@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/shared'
+import { PhoneInput } from '@/components/PhoneInput'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, Input, Select } from '@/components/ui/form-controls'
@@ -9,12 +10,14 @@ import { Badge } from '@/components/ui/misc'
 import { useAuth } from '@/context/AuthContext'
 import { api } from '@/lib/api'
 import { useMeta } from '@/lib/hooks'
+import { phDigitsToApi, phMobileError, toPhDigits } from '@/lib/phone'
 import { apiError, fieldErrors, fmtDate, fmtDateTime } from '@/lib/utils'
 
 export default function Profile() {
   const { user, refreshUser } = useAuth()
   const meta = useMeta()
-  const [f, setF] = useState({ full_name: user?.full_name ?? '', department: user?.department ?? '', contact_number: user?.contact_number ?? '' })
+  const savedPhone = toPhDigits(user?.contact_number)
+  const [f, setF] = useState({ full_name: user?.full_name ?? '', department: user?.department ?? '', contact_number: savedPhone })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   if (!user) return null
@@ -23,10 +26,16 @@ export default function Profile() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!f.full_name.trim()) return setErrors({ full_name: 'Required.' })
+    const errs: Record<string, string> = {}
+    if (!f.full_name.trim()) errs.full_name = 'Required.'
+    const phone = phMobileError(f.contact_number)
+    if (phone) errs.contact_number = phone
+    if (Object.keys(errs).length) return setErrors(errs)
     setBusy(true)
     try {
-      await api.patch('/auth/me/', f)
+      const body: Record<string, string> = { ...f, contact_number: phDigitsToApi(f.contact_number) }
+      if (f.contact_number === savedPhone) delete body.contact_number // an older number in another format stays as it is
+      await api.patch('/auth/me/', body)
       await refreshUser()
       setErrors({})
       toast.success('Profile updated.')
@@ -91,8 +100,16 @@ export default function Profile() {
                 <Input value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} />
               )}
             </Field>
-            <Field label="Contact number" error={errors.contact_number}>
-              <Input value={f.contact_number} onChange={(e) => setF({ ...f, contact_number: e.target.value })} />
+            <Field label="Mobile number (optional)" htmlFor="profile-mobile" error={errors.contact_number} hint="Lets campus security reach you about your vehicle.">
+              <PhoneInput
+                id="profile-mobile"
+                value={f.contact_number}
+                invalid={!!errors.contact_number}
+                onChange={(digits) => {
+                  setF({ ...f, contact_number: digits })
+                  setErrors((prev) => ({ ...prev, contact_number: '' }))
+                }}
+              />
             </Field>
             <div className="sm:col-span-2">
               <Button type="submit" disabled={busy}>

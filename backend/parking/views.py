@@ -2,9 +2,11 @@ from collections import Counter, defaultdict
 from datetime import datetime, time, timedelta
 
 import django_filters
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Case, Count, IntegerField, Prefetch, Q, Value, When
+from django.db.models.functions import Replace, Upper
 from django.db.models.functions import TruncDate
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -64,6 +66,11 @@ from .services import (
 
 User = get_user_model()
 ACTIVE = ParkingTransaction.Status.ACTIVE
+
+
+def plate_key(value):
+    """A plate with only its letters and digits, for matching however it was typed."""
+    return "".join(ch for ch in str(value or "").upper() if ch.isalnum())
 AREA_FIELDS = ("name", "code", "location", "description", "is_active")
 SPACE_FIELDS = ("slot_number", "area", "category", "slot_type", "status", "notes")
 
@@ -302,27 +309,48 @@ class VehicleViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def lookup(self, request):
-        """Search by plate (exact first, then partial) and return owner + active transaction."""
-        q = normalize_plate(request.query_params.get("plate", ""))
-        if not q:
+        """Plate suggestions for the gate, from the first character typed.
+
+        Spaces, dashes and letter case are ignored ("nbc1234" finds "NBC 1234"), and the text may appear anywhere
+        in the plate, since guards often read the digits first. Best matches come first: the exact plate, then
+        plates starting with the text, then plates containing it. Retired vehicles of deleted accounts are left
+        out unless still parked. Each result carries the vehicle's active parking record, if any.
+        """
+        raw = request.query_params.get("plate", "")
+        compact = plate_key(raw)
+        if not compact:
             raise ValidationError({"plate": "Enter a plate number."})
-        exact = Vehicle.objects.select_related("owner").filter(plate_number=q).first()
-        matches = (
-            [exact]
-            if exact
-            else list(Vehicle.objects.select_related("owner").filter(plate_number__icontains=q.replace(" ", ""))[:10])
-            or list(Vehicle.objects.select_related("owner").filter(plate_number__icontains=q)[:10])
+        try:
+            limit = max(1, min(int(request.query_params.get("limit", 8)), 20))
+        except ValueError:
+            limit = 8
+        key = Replace(Replace(Upper("plate_number"), Value(" "), Value("")), Value("-"), Value(""))
+        active = ParkingTransaction.objects.filter(status=ACTIVE).select_related("space__area", "entry_recorded_by", "vehicle__owner")
+        rank = Case(
+            When(plate_key=compact, then=Value(0)),
+            When(plate_key__startswith=compact, then=Value(1)),
+            default=Value(2),
+            output_field=IntegerField(),
         )
-        results = []
-        for v in matches:
-            txn = v.transactions.filter(status=ACTIVE).select_related("space__area").first()
-            results.append(
-                {
-                    "vehicle": VehicleSerializer(v).data,
-                    "active_transaction": ParkingTransactionSerializer(txn).data if txn else None,
-                }
-            )
-        return Response({"query": q, "results": results})
+        vehicles = (
+            Vehicle.objects.select_related("owner")
+            .annotate(plate_key=key)
+            .filter(plate_key__contains=compact)
+            .filter(Q(is_active=True) | Q(transactions__status=ACTIVE))
+            .annotate(rank=rank)
+            .order_by("rank", "plate_number")
+            .distinct()
+            .prefetch_related(Prefetch("transactions", queryset=active, to_attr="active_txns"))[:limit]
+        )
+        results = [
+            {
+                "vehicle": VehicleSerializer(v).data,
+                "active_transaction": ParkingTransactionSerializer(v.active_txns[0]).data if v.active_txns else None,
+                "match": ("exact", "prefix", "contains")[v.rank],
+            }
+            for v in vehicles
+        ]
+        return Response({"query": normalize_plate(raw), "results": results})
 
 
 # ---------------------------------------------------------------------------
@@ -832,5 +860,11 @@ def meta(request):
             "roles": [{"value": v, "label": l} for v, l in User.Role.choices],
             "courses": COURSES,
             "vehicle_colors": [{"value": name, "label": name, "swatch": swatch} for name, swatch in VEHICLE_COLORS],
+            "privacy": {
+                "controller": settings.PRIVACY_CONTROLLER,
+                "contact": settings.PRIVACY_CONTACT,
+                "office_contact": settings.PARKING_OFFICE_CONTACT,
+                "version": settings.PRIVACY_NOTICE_VERSION,
+            },
         }
     )

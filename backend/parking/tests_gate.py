@@ -135,7 +135,7 @@ class StudentAssistantRegistrationTests(Base):
 
     def register(self, i):
         body = {
-            "role": "STUDENT", "full_name": f"Assistant {i}", "id_number": f"SA-{i}", "email": f"sa{i}@x.edu", "password": PW, "confirm_password": PW,
+            "role": "STUDENT", "full_name": f"Assistant {i}", "id_number": f"SA-{i}", "email": f"sa{i}@gmail.com", "password": PW, "confirm_password": PW,
             "department": "Bachelor of Science in Accountancy (BSA)", "contact_number": "09171234567", "vehicle_type": "MOTORCYCLE",
             "vehicle_color": "Red", "vehicle_brand_model": "Honda Beat", "plate_number": f"SAR {i}00",
         }
@@ -158,7 +158,7 @@ class StudentAssistantRegistrationTests(Base):
         self.assertIn("email", again.data)
         # Student assistants may still only register motorcycles.
         body = {
-            "role": "STUDENT", "full_name": "Car Owner", "id_number": "SA-CAR", "email": "car@x.edu", "password": PW, "confirm_password": PW,
+            "role": "STUDENT", "full_name": "Car Owner", "id_number": "SA-CAR", "email": "car@gmail.com", "password": PW, "confirm_password": PW,
             "department": "Bachelor of Science in Accountancy (BSA)", "contact_number": "09171234567", "vehicle_type": "CAR",
             "vehicle_color": "Red", "vehicle_brand_model": "Toyota Vios", "plate_number": "CAR 100",
         }
@@ -190,7 +190,7 @@ class StudentAssistantRegistrationTests(Base):
 class VehicleColorTests(Base):
     def registration(self, color, i=0):
         body = {
-            "role": "FACULTY", "full_name": f"Faculty {i}", "id_number": f"FC-{i}", "email": f"fc{i}@x.edu", "password": PW, "confirm_password": PW,
+            "role": "FACULTY", "full_name": f"Faculty {i}", "id_number": f"FC-{i}", "email": f"fc{i}@gmail.com", "password": PW, "confirm_password": PW,
             "department": "College of Business", "contact_number": "09171234567", "vehicle_type": "CAR",
             "vehicle_color": color, "vehicle_brand_model": "Toyota Vios", "plate_number": f"CLR {i}00",
         }

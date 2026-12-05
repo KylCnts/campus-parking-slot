@@ -190,8 +190,15 @@ def audit(request, action, target, previous=None, new=None, reason=""):
 def client_ip(request):
     if request is None:
         return None
-    fwd = request.META.get("HTTP_X_FORWARDED_FOR")
-    return fwd.split(",")[0].strip() if fwd else request.META.get("REMOTE_ADDR")
+    # The leftmost X-Forwarded-For entries are whatever the visitor sent and can be forged; only the entries added
+    # by our own proxies (counted from the right) are trustworthy. See TRUSTED_PROXY_COUNT in settings.
+    proxies = settings.TRUSTED_PROXY_COUNT
+    fwd = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if proxies and fwd:
+        hops = [h.strip() for h in fwd.split(",") if h.strip()]
+        if hops:
+            return hops[-min(proxies, len(hops))]
+    return request.META.get("REMOTE_ADDR")
 
 
 def log_activity(user, action, description, request=None):

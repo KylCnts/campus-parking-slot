@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CalendarClock, CircleAlert, Loader2, LogOut, Search } from 'lucide-react'
+import { CalendarClock, CircleAlert, Loader2, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import ParkingMap2D from '@/components/ParkingMap2D'
 import { STATUS_META } from '@/components/map-status'
@@ -8,7 +8,9 @@ import { useFlash } from '@/lib/useFlash'
 import { VehicleColor } from '@/components/vehicle-color'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, Input } from '@/components/ui/form-controls'
+import { Field } from '@/components/ui/form-controls'
+import { PlateCombobox } from '@/components/PlateCombobox'
+import { plateKey } from '@/lib/plate'
 import { Skeleton } from '@/components/ui/misc'
 import { useAuth } from '@/context/AuthContext'
 import { useLiveRefresh } from '@/context/RealtimeContext'
@@ -22,7 +24,6 @@ const UNAVAILABLE: Partial<Record<SpaceStatus, string>> = {
   EVENT_RESERVED: 'This parking space is temporarily unavailable because it has been reserved for an upcoming event.',
 }
 const NO_LONGER_AVAILABLE = 'Sorry! This parking space is no longer available. Please select another available parking space.'
-const normalizePlate = (v: string) => v.toUpperCase().trim().replace(/\s+/g, ' ')
 
 type Lookup = { vehicle: Vehicle; active_transaction: Transaction | null }
 
@@ -42,39 +43,9 @@ function blockReason(v: Vehicle, active: Transaction | null, space: MapSpace): s
 
 function VehicleEntryForm({ space, onDone, onRefresh, onClose }: { space: MapSpace; onDone: () => void; onRefresh: () => void; onClose: () => void }) {
   const [plate, setPlate] = useState('')
-  const [state, setState] = useState<'idle' | 'searching' | 'found' | 'missing' | 'error'>('idle')
   const [match, setMatch] = useState<Lookup | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const seq = useRef(0)
-
-  const typePlate = (value: string) => {
-    seq.current++ // ignore any lookup still on its way for the old text
-    setPlate(value)
-    setMatch(null)
-    setError('')
-    setState(normalizePlate(value).length < 3 ? 'idle' : 'searching')
-  }
-
-  useEffect(() => {
-    const wanted = normalizePlate(plate)
-    if (wanted.length < 3) return
-    const id = ++seq.current
-    const timer = setTimeout(async () => {
-      try {
-        const { data } = await api.get<{ results: Lookup[] }>('/vehicles/lookup/', { params: { plate: wanted } })
-        if (id !== seq.current) return
-        const exact = data.results.find((r) => r.vehicle.plate_number === wanted)
-        setMatch(exact ?? null)
-        setState(exact ? 'found' : 'missing')
-      } catch (err) {
-        if (id !== seq.current) return
-        setError(apiError(err))
-        setState('error')
-      }
-    }, 450)
-    return () => clearTimeout(timer)
-  }, [plate])
 
   const reason = match ? blockReason(match.vehicle, match.active_transaction, space) : ''
   const v = match?.vehicle
@@ -97,13 +68,30 @@ function VehicleEntryForm({ space, onDone, onRefresh, onClose }: { space: MapSpa
 
   return (
     <div className="grid gap-4">
-      <Field label="License Plate Number" htmlFor="entry-plate">
-        <div className="relative">
-          <Input id="entry-plate" value={plate} onChange={(e) => typePlate(e.target.value)} placeholder="e.g. ABC 1234" className="pr-9 font-mono text-base uppercase" autoFocus autoComplete="off" />
-          <span className="text-muted-foreground absolute inset-y-0 right-3 flex items-center">{state === 'searching' ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}</span>
-        </div>
+      <Field label="License Plate Number" htmlFor="entry-plate" hint={match ? undefined : 'Type any part of the plate, e.g. the first letters or the numbers, then choose the vehicle.'}>
+        <PlateCombobox
+          id="entry-plate"
+          value={plate}
+          autoFocus
+          autoPickExact
+          // In the flow of the dialog, so the dialog grows to show every suggestion instead of cutting them off.
+          listClassName="static mt-2 max-h-72 shadow-none"
+          onChange={(text) => {
+            setPlate(text)
+            setMatch(null)
+            setError('')
+          }}
+          onPick={setMatch}
+          // Typing the whole plate still works without choosing from the list.
+          onResults={(list, typed) => setMatch(list.find((r) => plateKey(r.vehicle.plate_number) === typed) ?? null)}
+          status={(m) => {
+            const why = blockReason(m.vehicle, m.active_transaction, space)
+            return why ? { disabled: true, note: why, tone: m.active_transaction ? 'parked' : 'muted' } : null
+          }}
+          // Vehicles that fit this space first.
+          sort={(a, b) => Number(!!blockReason(a.vehicle, a.active_transaction, space)) - Number(!!blockReason(b.vehicle, b.active_transaction, space))}
+        />
       </Field>
-      {state === 'missing' && <p role="status" className="text-sm">No registered vehicle matches <span className="font-mono font-semibold">{normalizePlate(plate)}</span>. Only registered vehicles can be recorded.</p>}
       {v && (
         <div className="space-y-2">
           <p className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">{isStudent ? 'Student Assistant' : 'Faculty'} Vehicle Information</p>

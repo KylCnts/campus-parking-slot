@@ -1,25 +1,27 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { GraduationCap, Hourglass, ImageUp, Loader2, Presentation } from 'lucide-react'
+import { BadgeCheck, Check, GraduationCap, Hourglass, ImageUp, Loader2, Presentation } from 'lucide-react'
 import { toast } from 'sonner'
 import { PasswordInput } from '@/components/shared'
+import { PhoneInput } from '@/components/PhoneInput'
 import { VehicleColorPicker } from '@/components/vehicle-color'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select } from '@/components/ui/form-controls'
 import { api } from '@/lib/api'
 import { useMeta } from '@/lib/hooks'
+import { phDigitsToApi, phMobileError } from '@/lib/phone'
 import { apiError, cn, fieldErrors } from '@/lib/utils'
 import AuthShell from './AuthShell'
+import VerifyGmail, { type VerifiedGmail } from './VerifyGmail'
 
 const empty = {
   full_name: '',
   id_number: '',
-  email: '',
   password: '',
   confirm_password: '',
   department: '',
   year_level: '',
-  contact_number: '',
+  contact_number: '', // the 10 digits after +63; optional
   vehicle_type: 'CAR',
   vehicle_color: '',
   vehicle_brand_model: '',
@@ -30,13 +32,13 @@ function validate(f: typeof empty, isStudent: boolean) {
   const e: Record<string, string> = {}
   if (f.full_name.trim().length < 3) e.full_name = 'Enter your full name.'
   if (!f.id_number.trim()) e.id_number = `${isStudent ? 'Student' : 'Employee'} ID is required.`
-  if (!/^\S+@\S+\.\S+$/.test(f.email)) e.email = 'Enter a valid email address.'
   if (f.password.length < 8) e.password = 'Password must be at least 8 characters.'
   else if (/^\d+$/.test(f.password)) e.password = 'Password cannot be entirely numeric.'
   if (f.confirm_password !== f.password) e.confirm_password = 'Passwords do not match.'
   if (!f.department.trim()) e.department = `${isStudent ? 'Course' : 'Department'} is required.`
   if (isStudent && !f.year_level) e.year_level = 'Year level is required.'
-  if (!/^\+?[0-9][0-9 -]{6,18}$/.test(f.contact_number.trim())) e.contact_number = 'Enter a valid contact number.'
+  const phone = phMobileError(f.contact_number)
+  if (phone) e.contact_number = phone
   if (!f.vehicle_color) e.vehicle_color = 'Select your vehicle color.'
   if (!f.vehicle_brand_model.trim()) e.vehicle_brand_model = 'Vehicle brand / model is required.'
   else if (!/^[A-Za-z0-9][A-Za-z0-9 .\-/+]{1,99}$/.test(f.vehicle_brand_model.trim())) e.vehicle_brand_model = 'Enter a valid vehicle brand or model.'
@@ -54,6 +56,17 @@ export default function Register() {
   const [schoolId, setSchoolId] = useState<File | null>(null)
   const [preview, setPreview] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [verified, setVerified] = useState<VerifiedGmail | null>(null)
+  const [verifyNotice, setVerifyNotice] = useState('')
+  const [acceptPrivacy, setAcceptPrivacy] = useState(false)
+  const [lastEmail, setLastEmail] = useState('')
+
+  const restartVerification = (notice = '') => {
+    setLastEmail(verified?.email ?? lastEmail)
+    setVerified(null)
+    setVerifyNotice(notice)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   const previewUrl = useRef('')
   const chooseSchoolId = (file: File | null) => {
@@ -90,17 +103,38 @@ export default function Register() {
     e.preventDefault()
     const errs = validate(form, isStudent)
     if (!schoolId) errs.school_id = 'Upload a photo of your official DLL School ID.'
+    if (!acceptPrivacy) errs.accept_privacy = 'Read and agree to the Privacy Notice to register.'
     setErrors(errs)
-    if (Object.keys(errs).length) return
+    if (Object.keys(errs).length) {
+      // Bring the first problem into view; on a phone it is often far above the button.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus())
+      return
+    }
+    if (!verified || verified.expiresAt <= Date.now()) {
+      restartVerification('Your Gmail verification expired while you were filling in the form. Verify it again; everything you entered is kept.')
+      return
+    }
     setBusy(true)
     try {
       const body = new FormData()
-      Object.entries({ ...form, vehicle_type: isStudent ? 'MOTORCYCLE' : form.vehicle_type, role: isStudent ? 'STUDENT' : 'FACULTY' }).forEach(([k, v]) => body.append(k, v))
+      Object.entries({
+        ...form,
+        contact_number: phDigitsToApi(form.contact_number),
+        email: verified.email,
+        email_proof: verified.proof,
+        vehicle_type: isStudent ? 'MOTORCYCLE' : form.vehicle_type,
+        role: isStudent ? 'STUDENT' : 'FACULTY',
+        accept_privacy: 'true',
+      }).forEach(([k, v]) => body.append(k, v))
       body.append('school_id', schoolId!)
       await api.post('/auth/register/', body, { timeout: 60000 })
       setSubmitted(true)
     } catch (err) {
       const fe = fieldErrors(err)
+      if (fe.email_proof || fe.email) {
+        restartVerification(fe.email_proof || fe.email)
+        return
+      }
       setErrors(fe)
       toast.error(apiError(err, 'Registration failed.'))
     } finally {
@@ -129,19 +163,63 @@ export default function Register() {
       <AuthShell title="Registration submitted" subtitle="Your account is pending verification.">
         <div className="space-y-4">
           <div className="bg-reserved/20 flex size-12 items-center justify-center rounded-full"><Hourglass className="size-6" /></div>
-          <p className="text-sm">An administrator will review your details and DLL School ID. You will receive an email at <strong>{form.email}</strong> once a decision is made.</p>
+          <p className="text-sm">An administrator will review your details and DLL School ID. You will receive an email at <strong>{verified?.email}</strong> once a decision is made.</p>
           <Button className="w-full" onClick={() => nav('/login')}>Back to sign in</Button>
         </div>
       </AuthShell>
     )
   }
 
+  const step = (n: number, label: string, state: 'done' | 'current' | 'todo') => (
+    <li className="flex items-center gap-2" aria-current={state === 'current' ? 'step' : undefined}>
+      <span
+        className={cn(
+          'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+          state === 'done' && 'bg-available text-white',
+          state === 'current' && 'bg-primary text-primary-foreground',
+          state === 'todo' && 'bg-muted text-muted-foreground',
+        )}
+      >
+        {state === 'done' ? <Check className="size-3.5" /> : n}
+      </span>
+      <span className={cn('text-sm', state === 'todo' ? 'text-muted-foreground' : 'font-medium')}>{label}</span>
+    </li>
+  )
+
   return (
-    <AuthShell wide title={isStudent ? 'Student assistant registration' : 'Faculty registration'} subtitle="Create your account and register the vehicle you bring to campus.">
-      <div className="bg-muted mb-6 flex gap-1 rounded-lg p-1">
+    <AuthShell
+      wide
+      title={isStudent ? 'Student assistant registration' : 'Faculty registration'}
+      subtitle={verified ? 'Almost done. Tell us about yourself and the vehicle you bring to campus.' : 'Create your account and register the vehicle you bring to campus.'}
+    >
+      <div className="bg-muted mb-5 flex gap-1 rounded-lg p-1">
         {tab('student', 'Student Assistant', GraduationCap)}
         {tab('faculty', 'Faculty', Presentation)}
       </div>
+      <ol className="mb-6 flex items-center gap-3" aria-label="Registration steps">
+        {step(1, 'Verify Gmail', verified ? 'done' : 'current')}
+        <li aria-hidden="true" className={cn('h-px flex-1', verified ? 'bg-available' : 'bg-border')} />
+        {step(2, 'Account details', verified ? 'current' : 'todo')}
+      </ol>
+      {!verified ? (
+        <>
+          <VerifyGmail
+            initialEmail={lastEmail}
+            notice={verifyNotice}
+            onVerified={(v) => {
+              setVerified(v)
+              setVerifyNotice('')
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+          />
+          <p className="text-muted-foreground mt-6 text-center text-sm">
+            Already registered?{' '}
+            <Link to="/login" className="text-primary font-medium hover:underline">
+              Sign in
+            </Link>
+          </p>
+        </>
+      ) : (
       <form onSubmit={submit} noValidate className="space-y-6">
         <section>
           <h3 className="text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase">Personal information</h3>
@@ -179,11 +257,31 @@ export default function Register() {
                 </Select>
               </Field>
             )}
-            <Field label="Email address" error={errors.email}>
-              <Input type="email" value={form.email} onChange={set('email')} placeholder="you@campus.edu" aria-invalid={!!errors.email} />
+            <Field label="Gmail address">
+              <div className="bg-available/10 border-available/40 flex h-9 min-w-0 items-center gap-2 rounded-md border px-3 text-sm">
+                <BadgeCheck className="text-available size-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate" title={verified.email}>{verified.email}</span>
+                <span className="sr-only">(verified)</span>
+                <button type="button" className="text-primary shrink-0 text-xs font-medium hover:underline" onClick={() => restartVerification()}>
+                  Change
+                </button>
+              </div>
             </Field>
-            <Field label="Contact number" error={errors.contact_number}>
-              <Input value={form.contact_number} onChange={set('contact_number')} placeholder="09171234567" aria-invalid={!!errors.contact_number} />
+            <Field
+              label="Mobile number (optional)"
+              htmlFor="reg-mobile"
+              error={errors.contact_number}
+              hint="Lets campus security reach you about your vehicle. Not required."
+            >
+              <PhoneInput
+                id="reg-mobile"
+                value={form.contact_number}
+                invalid={!!errors.contact_number}
+                onChange={(digits) => {
+                  setForm((f) => ({ ...f, contact_number: digits }))
+                  setErrors((prev) => ({ ...prev, contact_number: '' }))
+                }}
+              />
             </Field>
             <Field label="Password" error={errors.password} hint="At least 8 characters, not too common.">
               <PasswordInput value={form.password} onChange={set('password')} autoComplete="new-password" aria-invalid={!!errors.password} />
@@ -237,6 +335,33 @@ export default function Register() {
             </div>
           </Field>
         </section>
+        <div>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              className="accent-primary mt-0.5 size-4 shrink-0"
+              checked={acceptPrivacy}
+              onChange={(e) => {
+                setAcceptPrivacy(e.target.checked)
+                setErrors((prev) => ({ ...prev, accept_privacy: '' }))
+              }}
+              aria-invalid={!!errors.accept_privacy}
+              aria-describedby={errors.accept_privacy ? 'privacy-error' : undefined}
+            />
+            <span>
+              I have read the{' '}
+              <Link to="/privacy" target="_blank" className="text-primary font-medium hover:underline">
+                Privacy Notice
+              </Link>{' '}
+              and agree to the collection and use of my information, including my School ID photo, to verify my registration and manage campus parking.
+            </span>
+          </label>
+          {errors.accept_privacy && (
+            <p id="privacy-error" role="alert" className="text-destructive mt-1.5 ml-6.5 text-sm">
+              {errors.accept_privacy}
+            </p>
+          )}
+        </div>
         <Button type="submit" className="w-full" disabled={busy}>
           {busy && <Loader2 className="animate-spin" />} Create account
         </Button>
@@ -247,6 +372,7 @@ export default function Register() {
           </Link>
         </p>
       </form>
+      )}
     </AuthShell>
   )
 }

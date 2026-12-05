@@ -10,7 +10,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import AccountVerification
 from parking.models import AuditLog
-from parking.testing import school_id_png
+from parking.testing import email_proof_for, school_id_png
 
 User = get_user_model()
 PW = "Str0ng!Passw0rd"
@@ -30,11 +30,12 @@ class VerificationTests(TransactionTestCase):
         self.other = User.objects.create_user(email="fac@x.edu", password=PW, full_name="Fac", role="FACULTY", id_number="F0")
 
     def body(self, **over):
-        return {
-            "role": "FACULTY", "full_name": "Ana Cruz", "id_number": "EMP-1", "email": "ana@x.edu", "password": PW, "confirm_password": PW,
+        body = {
+            "role": "FACULTY", "full_name": "Ana Cruz", "id_number": "EMP-1", "email": "ana@gmail.com", "password": PW, "confirm_password": PW,
             "department": "College of Business", "contact_number": "09171234567", "vehicle_type": "CAR", "vehicle_color": "Red",
-            "vehicle_brand_model": "Toyota Vios", "plate_number": "ANA 100", "school_id": school_id_png(), **over,
+            "vehicle_brand_model": "Toyota Vios", "plate_number": "ANA 100", "school_id": school_id_png(), "accept_privacy": True, **over,
         }
+        return {"email_proof": email_proof_for(body["email"]), **body}
 
     def register(self, **over):
         return api().post("/api/auth/register/", self.body(**over), format="multipart")
@@ -49,7 +50,7 @@ class VerificationTests(TransactionTestCase):
         self.assertIn("school_id", self.register(school_id=pdf).data)
         large = SimpleUploadedFile("id.png", b"0" * (5 * 1024 * 1024 + 1), content_type="image/png")
         self.assertIn("school_id", self.register(school_id=large).data)
-        self.assertFalse(User.objects.filter(email="ana@x.edu").exists())
+        self.assertFalse(User.objects.filter(email="ana@gmail.com").exists())
 
     def test_users_cannot_register_as_administrator(self):
         for role in ("ADMIN", "SECURITY"):
@@ -57,13 +58,13 @@ class VerificationTests(TransactionTestCase):
 
     def test_pending_account_cannot_sign_in_or_be_used(self):
         self.assertEqual(self.register().status_code, 201)
-        user = User.objects.get(email="ana@x.edu")
+        user = User.objects.get(email="ana@gmail.com")
         self.assertEqual(user.account_status, "PENDING")
         self.assertFalse(user.is_active)
-        login = api().post("/api/auth/login/", {"email": "ana@x.edu", "password": PW}, format="json")
+        login = api().post("/api/auth/login/", {"email": "ana@gmail.com", "password": PW}, format="json")
         self.assertEqual(login.status_code, 401)
         self.assertIn("pending verification", str(login.data))
-        wrong = api().post("/api/auth/login/", {"email": "ana@x.edu", "password": "wrong-pass-1"}, format="json")
+        wrong = api().post("/api/auth/login/", {"email": "ana@gmail.com", "password": "wrong-pass-1"}, format="json")
         self.assertNotIn("pending", str(wrong.data))
         c = APIClient()
         c.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(user).access_token}")
@@ -103,7 +104,7 @@ class VerificationTests(TransactionTestCase):
         self.assertIn("approved", mail.outbox[-1].body)
         entry = AuditLog.objects.get(action="ACCOUNT_APPROVED")
         self.assertEqual((entry.actor_email, entry.previous_value, entry.new_value), ("admin@x.edu", {"account_status": "PENDING"}, {"account_status": "APPROVED"}))
-        self.assertEqual(api().post("/api/auth/login/", {"email": "ana@x.edu", "password": PW}, format="json").status_code, 200)
+        self.assertEqual(api().post("/api/auth/login/", {"email": "ana@gmail.com", "password": PW}, format="json").status_code, 200)
         self.assertEqual(api(self.admin).post(f"/api/verifications/{v.pk}/reject/", {"reason": "Too late now"}, format="json").status_code, 400)
 
     def test_reject_requires_reason_and_blocks_access(self):
@@ -119,7 +120,7 @@ class VerificationTests(TransactionTestCase):
         self.assertEqual((v.status, v.rejection_reason), ("REJECTED", reason))
         self.assertIn(reason, mail.outbox[-1].body)
         self.assertEqual(AuditLog.objects.get(action="ACCOUNT_REJECTED").reason, reason)
-        login = api().post("/api/auth/login/", {"email": "ana@x.edu", "password": PW}, format="json")
+        login = api().post("/api/auth/login/", {"email": "ana@gmail.com", "password": PW}, format="json")
         self.assertEqual(login.status_code, 401)
         self.assertIn(reason, str(login.data))
 
