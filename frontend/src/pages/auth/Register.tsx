@@ -335,7 +335,13 @@ export default function Register() {
             </div>
           </Field>
         </section>
-        <div>
+        {/* The last step before creating the account, set apart so it is not scrolled past. */}
+        <div
+          className={cn(
+            'rounded-lg border p-3.5 transition-colors',
+            errors.accept_privacy ? 'border-destructive/50 bg-destructive/5' : acceptPrivacy ? 'border-primary/30 bg-primary/5' : 'bg-muted/60',
+          )}
+        >
           <label className="flex cursor-pointer items-start gap-2.5 text-sm">
             <input
               type="checkbox"
