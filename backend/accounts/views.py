@@ -20,7 +20,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from parking.services import audit, close_user_connections, log_activity, notify, notify_roles, snapshot
 
 from . import login_guard
-from .deletion import HEAD_ADMIN_ONLY, delete_account, delete_blocker, history_annotation
+from .deletion import HEAD_ADMIN_ONLY, active_parking_annotation, delete_account, delete_blocker, history_annotation
 from .notices import Kind as NoticeKind
 from .notices import send_account_notice
 from .models import User
@@ -192,7 +192,11 @@ class UserViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete"]
 
     def get_queryset(self):
-        return User.objects.prefetch_related("vehicles").annotate(has_parking_history=history_annotation()).distinct()
+        return (
+            User.objects.prefetch_related("vehicles")
+            .annotate(has_parking_history=history_annotation(), has_active_parking=active_parking_annotation())
+            .distinct()
+        )
 
     def perform_create(self, serializer):
         user = serializer.save()

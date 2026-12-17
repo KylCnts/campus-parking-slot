@@ -12,6 +12,7 @@ export type DeleteTarget = {
   full_name: string
   email: string
   plate_number?: string | null
+  has_parking_history?: boolean
   /** PENDING accounts also lose their unreviewed registration and School ID photo. */
   pending?: boolean
 }
@@ -52,7 +53,12 @@ export function DeleteAccountDialog({
     try {
       const { data } = await api.delete(`/users/${target.id}/`, { data: { reason: reason.trim(), notify } })
       const plates: string[] = data?.plates ?? []
-      const notes = [data?.emailed ? `${target.email} was emailed.` : '', plates.length ? `Plate ${plates.join(', ')} can be registered again.` : '']
+      const txns = Number(data?.deleted_transactions ?? 0)
+      const notes = [
+        data?.emailed ? `${target.email} was emailed.` : '',
+        txns ? `${txns} parking ${txns === 1 ? 'record' : 'records'} removed.` : '',
+        plates.length ? `Plate ${plates.join(', ')} can be registered again.` : '',
+      ]
       toast.success(`${target.full_name}'s account was deleted.`, { description: notes.filter(Boolean).join(' ') || undefined })
       onDeleted()
     } catch (err) {
@@ -81,10 +87,11 @@ export function DeleteAccountDialog({
               <ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
                 <li>The account and sign-in</li>
                 <li>Notifications and phone alerts</li>
+                {target.has_parking_history && <li>All parking history records</li>}
                 {target.pending && <li>The registration and School ID photo</li>}
                 {target.plate_number && (
                   <li>
-                    Vehicle link: plate <span className="text-foreground font-mono">{target.plate_number}</span> can be registered again
+                    Registered vehicle <span className="text-foreground font-mono">{target.plate_number}</span> (plate can be registered again)
                   </li>
                 )}
               </ul>
@@ -103,8 +110,8 @@ export function DeleteAccountDialog({
             <div className="bg-muted flex items-start gap-3 rounded-md p-3">
               <Archive className="text-muted-foreground mt-0.5 size-4 shrink-0" />
               <div className="flex-1">
-                <p className="font-medium">Did they just leave campus?</p>
-                <p className="text-muted-foreground text-xs">Archive stops sign-in but keeps the account, and it can be restored later.</p>
+                <p className="font-medium">{target.has_parking_history ? 'Need to keep their parking history?' : 'Did they just leave campus?'}</p>
+                <p className="text-muted-foreground text-xs">Archive stops sign-in but keeps the account and its parking records, and it can be restored later.</p>
               </div>
               <Button type="button" size="sm" variant="outline" onClick={onArchiveInstead}>
                 Archive

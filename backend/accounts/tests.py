@@ -203,18 +203,22 @@ class AccountDeletionTests(TransactionTestCase):
         Vehicle.objects.create(plate_number=f"DEL {i}00", owner=user, category="FACULTY", vehicle_type="CAR", brand_model="Toyota Vios")
         return user
 
-    def give_history(self, user):
-        from parking.models import ParkingTransaction
+    def give_history(self, user, status="COMPLETED"):
+        from parking.models import ParkingSessionLog, ParkingTransaction
 
-        ParkingTransaction.objects.create(vehicle=user.vehicles.get(), space=self.space, category="FACULTY", entry_time=timezone.now(), status="COMPLETED")
+        txn = ParkingTransaction.objects.create(vehicle=user.vehicles.get(), space=self.space, category="FACULTY", entry_time=timezone.now(), status=status)
+        ParkingSessionLog.objects.create(session=txn, action="STARTED", actor=self.head, actor_name=self.head.full_name)
+        return txn
 
     def test_rows_explain_who_can_delete(self):
-        clean, used = self.member(1), self.member(2)
-        self.give_history(used)
+        clean, used, parked = self.member(1), self.member(2), self.member(3)
+        self.give_history(used, status="COMPLETED")
+        self.give_history(parked, status="ACTIVE")
         rows = {u["email"]: u for u in self.api(self.head).get("/api/users/", {"page_size": 50}).data["results"]}
         self.assertIsNone(rows[clean.email]["delete_blocker"])
-        self.assertIn("parking history", rows[used.email]["delete_blocker"])
+        self.assertIsNone(rows[used.email]["delete_blocker"])
         self.assertTrue(rows[used.email]["has_parking_history"])
+        self.assertIn("parked vehicle", rows[parked.email]["delete_blocker"])
         self.assertIn("own account", rows["head@campus.edu"]["delete_blocker"])
         guard_rows = {u["email"]: u for u in self.api(self.guard).get("/api/users/", {"page_size": 50}).data["results"]}
         self.assertIn("Head Admin", guard_rows[clean.email]["delete_blocker"])
@@ -226,12 +230,53 @@ class AccountDeletionTests(TransactionTestCase):
         self.assertTrue(User.objects.filter(pk=clean.pk).exists())
         self.assertEqual(self.api(self.head).delete(f"/api/users/{self.head.pk}/", {"reason": "Duplicate account"}, format="json").status_code, 400)
 
-    def test_history_blocks_delete(self):
-        used = self.member(2)
-        self.give_history(used)
-        r = self.api(self.head).delete(f"/api/users/{used.pk}/", {"reason": "Duplicate account"}, format="json")
+    def test_active_parking_blocks_delete(self):
+        parked = self.member(2)
+        self.give_history(parked, status="ACTIVE")
+        r = self.api(self.head).delete(f"/api/users/{parked.pk}/", {"reason": "Duplicate account"}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertIn("Archive", r.data["detail"])
+        self.assertIn("parked", r.data["detail"])
+        self.assertTrue(User.objects.filter(pk=parked.pk).exists())
+
+    def test_delete_with_history_purges_records_and_frees_plate(self):
+        from parking.models import AuditLog, ParkingSessionLog, ParkingTransaction, Reservation, Vehicle
+
+        used = self.member(2, account_status="ARCHIVED")
+        vehicle = used.vehicles.get()
+        txn = self.give_history(used, status="COMPLETED")
+        res = Reservation.objects.create(
+            user=used,
+            vehicle=vehicle,
+            space=self.space,
+            status="FULFILLED",
+            arrival_time=timezone.now(),
+            expires_at=timezone.now(),
+            transaction=txn,
+        )
+        r = self.api(self.head).delete(f"/api/users/{used.pk}/", {"reason": "Purging old archived account"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual((r.data["plates"], r.data["deleted_transactions"], r.data["deleted_reservations"]), (["DEL 200"], 1, 1))
+        self.assertFalse(User.objects.filter(pk=used.pk).exists())
+        self.assertFalse(Vehicle.objects.filter(pk=vehicle.pk).exists())
+        self.assertFalse(ParkingTransaction.objects.filter(pk=txn.pk).exists())
+        self.assertFalse(ParkingSessionLog.objects.filter(session_id=txn.pk).exists())
+        self.assertFalse(Reservation.objects.filter(pk=res.pk).exists())
+        entry = AuditLog.objects.get(action="ACCOUNT_DELETED")
+        self.assertEqual(entry.previous_value["parking_records"], 1)
+        self.assertEqual(entry.previous_value["vehicles"], ["DEL 200"])
+
+        # Re-registering the freed plate starts with clean parking history.
+        from accounts.email_codes import issue_email_proof
+
+        body = {
+            "role": "FACULTY", "full_name": "Fresh Owner", "id_number": "EMP-FRESH", "email": "fresh.owner@gmail.com",
+            "email_proof": issue_email_proof("fresh.owner@gmail.com"), "password": PW, "confirm_password": PW,
+            "department": "College of Business", "vehicle_type": "CAR", "vehicle_color": "Red", "vehicle_brand_model": "Toyota Vios",
+            "plate_number": "DEL 200", "school_id": school_id_png(), "accept_privacy": True,
+        }
+        self.assertEqual(APIClient().post(REGISTER, body, format="multipart").status_code, 201)
+        fresh = User.objects.get(email="fresh.owner@gmail.com")
+        self.assertEqual(ParkingTransaction.objects.filter(vehicle__owner=fresh).count(), 0)
 
     def test_delete_frees_the_plate_and_keeps_records(self):
         from parking.models import AuditLog, Vehicle
@@ -241,9 +286,7 @@ class AccountDeletionTests(TransactionTestCase):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data["plates"], ["DEL 100"])
         self.assertFalse(User.objects.filter(pk=clean.pk).exists())
-        vehicle = Vehicle.objects.get(plate_number="DEL 100")
-        self.assertEqual((vehicle.owner_id, vehicle.is_active, vehicle.owner_name), (None, False, "Member 1"))
-        self.assertTrue(vehicle.is_retired)
+        self.assertFalse(Vehicle.objects.filter(plate_number="DEL 100").exists())
         entry = AuditLog.objects.get(action="ACCOUNT_DELETED")
         self.assertEqual((entry.actor_email, entry.previous_value["email"]), ("head@campus.edu", "m1@gmail.com"))
 

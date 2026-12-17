@@ -92,7 +92,7 @@ export default function Privacy() {
             <li><strong>School ID photo:</strong> deleted as soon as an administrator approves or rejects your registration.</li>
             <li><strong>Email verification codes:</strong> deleted within 2 days.</li>
             <li><strong>Account and parking records:</strong> kept while you use campus parking. If you leave, your account is archived and its records kept as long as the school&apos;s records policy requires.</li>
-            <li><strong>Deleted accounts:</strong> account details, notifications and device addresses are removed. The record of the deletion and past administrator actions stay in the audit log.</li>
+            <li><strong>Deleted accounts:</strong> account details, vehicles, parking records, notifications and device addresses are removed. The record of the deletion and past administrator actions stay in the audit log.</li>
           </ul>
         </Section>
 
